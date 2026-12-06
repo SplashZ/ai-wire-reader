@@ -6,6 +6,7 @@
   <strong>面向 <a href="https://github.com/SplashZ/ai-wire">ai-wire</a> 生成的 Markdown 简报打造的只读、零侵入投研阅览台与跨日检索中心。</strong>
 </p>
 
+[![配套项目: ai-wire](https://img.shields.io/badge/%E9%85%8D%E5%A5%97%E9%A1%B9%E7%9B%AE-ai--wire-0EA5E9?style=flat-square)](https://github.com/SplashZ/ai-wire)
 [![Vite 6](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=0f172a)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -69,15 +70,20 @@
 
 ## 快速上手
 
+> **上游数据依赖 [`ai-wire`](https://github.com/SplashZ/ai-wire)**：本项目是 [`ai-wire`](https://github.com/SplashZ/ai-wire) 的专属只读可视化阅览端，专门解析其归档的 `reports/YYYY-MM-DD.md` 简报。如果你尚未安装简报抓取 Skill，请先前往 **[`ai-wire`](https://github.com/SplashZ/ai-wire)**（支持 Antigravity / Claude Code / Codex）生成本地 `reports/` 目录。
+
 ### 1. 运行前提
+- **已使用 [`ai-wire`](https://github.com/SplashZ/ai-wire) 生成的简报目录**（含 `reports/YYYY-MM-DD.md`）。
 - **Node.js 20+**（已在 Node.js 22 实测通过）。
 
-### 2. 安装与本地启动
-```bash
-npm install
-npm run dev        # 浏览器访问 http://localhost:5173
-```
-首次打开页面不会预填硬编码路径，直接点击「选择本地文件夹…」浏览选中，或粘贴你的 `ai-wire` `reports/` 路径即可加载；选定的目录会自动记录到本地 `.reader-config.json`（已被 `.gitignore` 忽略）。
+### 2. 两步联动使用
+1. **在 [`ai-wire`](https://github.com/SplashZ/ai-wire) 中生成简报**：日常发一句 `盘前` / `午盘` / `盘后` / `休市`，简报会自动归档到 `<你的工作区>/reports/YYYY-MM-DD.md`。
+2. **启动 `ai-wire-reader` 并加载该 `reports/` 目录**：
+   ```bash
+   npm install
+   npm run dev        # 浏览器访问 http://localhost:5173
+   ```
+   首次打开页面不会预填硬编码路径，直接点击「选择本地文件夹…」浏览选中，或粘贴你的 `ai-wire` `reports/` 路径（也可直接选 `ai-wire` 根目录，自动识别子目录）。选定路径会自动记住在本地 `.reader-config.json`（已被 `.gitignore` 忽略），后续 `ai-wire` 每次写入新简报都会自动热刷新展示。
 
 ### 3. 手机 / 平板局域网阅读
 ```bash
