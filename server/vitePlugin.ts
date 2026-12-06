@@ -12,7 +12,7 @@ export function aiWireReportsPlugin(projectRoot: string): Plugin {
       const reportsDir = resolveReportsDir(projectRoot);
       store = new ReportsStore(reportsDir);
       store.startWatching();
-      server.middlewares.use(createApiMiddleware(store));
+      server.middlewares.use(createApiMiddleware(store, projectRoot));
       server.httpServer?.once('close', () => {
         store?.close();
         store = null;

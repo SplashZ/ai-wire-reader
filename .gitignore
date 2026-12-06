@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .env
+.reader-config.json
 public/static-reports.json
 .DS_Store
 Thumbs.db

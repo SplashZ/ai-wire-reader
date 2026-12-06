@@ -25,7 +25,7 @@ const MIME: Record<string, string> = {
 
 const store = new ReportsStore(reportsDir);
 store.startWatching();
-const apiHandler = createApiMiddleware(store);
+const apiHandler = createApiMiddleware(store, projectRoot);
 
 const server = http.createServer((req, res) => {
   apiHandler(req, res, () => {

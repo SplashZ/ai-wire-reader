@@ -8,24 +8,23 @@ import {
   Menu,
   Moon,
   Search,
-  Sparkles,
   Sun,
   X,
   Zap,
 } from 'lucide-react';
 import { fetchReportDetail, fetchReportsList, fetchSearch } from './lib/api.ts';
-import { buildDemoReports } from './lib/demoData.ts';
-import { searchReports } from './lib/parser.ts';
 import type {
   AiSegment,
   DailyReport,
   DailyReportSummary,
   GapLevel,
+  ReportsListResponse,
   ReportsMeta,
   SearchHit,
   SessionMode,
 } from './lib/types.ts';
 import { MODE_META } from './components/badges.ts';
+import { DirPickerModal, DirPickerPanel } from './components/DirPicker.tsx';
 import { SearchTimeline } from './components/SearchTimeline.tsx';
 import { SessionView } from './components/SessionView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -87,26 +86,8 @@ export default function App() {
 
   // Data state
   const [meta, setMeta] = useState<ReportsMeta | null>(null);
-  const [realReports, setRealReports] = useState<DailyReportSummary[]>([]);
-  const [useDemo, setUseDemo] = useState<boolean>(false);
+  const [reports, setReports] = useState<DailyReportSummary[]>([]);
   const [listLoaded, setListLoaded] = useState<boolean>(false);
-
-  const demoReports = useMemo(() => buildDemoReports(), []);
-  const demoSummaries = useMemo<DailyReportSummary[]>(
-    () =>
-      demoReports.map((r) => ({
-        date: r.date,
-        month: r.month,
-        sessions: r.sessions,
-        totalP0: r.totalP0,
-        totalHighGap: r.totalHighGap,
-        totalReversals: r.totalReversals,
-        updatedAtMs: r.updatedAtMs,
-      })),
-    [demoReports],
-  );
-
-  const reports = useDemo ? demoSummaries : realReports;
 
   // Navigation & filter state
   const [selectedDate, setSelectedDate] = useState<string | null>(initial.date);
@@ -126,16 +107,15 @@ export default function App() {
   const [searchLoading, setSearchLoading] = useState<boolean>(false);
 
   // Live updates & UI overlays
-  const [sseStatus, setSseStatus] = useState<'live' | 'connecting' | 'static' | 'demo'>('connecting');
+  const [sseStatus, setSseStatus] = useState<'live' | 'connecting' | 'static'>('connecting');
   const [liveToast, setLiveToast] = useState<{ date: string; message: string; jumpable: boolean } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [dirModalOpen, setDirModalOpen] = useState<boolean>(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const selectedDateRef = useRef<string | null>(selectedDate);
   selectedDateRef.current = selectedDate;
-  const useDemoRef = useRef<boolean>(useDemo);
-  useDemoRef.current = useDemo;
 
   const isSearchActive = Boolean(
     debouncedQuery.trim() ||
@@ -161,7 +141,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [queryInput]);
 
-  // Sync URL state (replaceState on typing/minor toggles)
+  // Sync URL state
   useEffect(() => {
     writeUrlState(
       {
@@ -196,11 +176,10 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Load report list
   const loadList = useCallback(async () => {
     const res = await fetchReportsList();
     setMeta(res.meta);
-    setRealReports(res.reports);
+    setReports(res.reports);
     setListLoaded(true);
     if (res.meta.isStaticMode) {
       setSseStatus('static');
@@ -212,32 +191,23 @@ export default function App() {
     loadList();
   }, [loadList]);
 
-  // Pick default date once reports load
   useEffect(() => {
     if (reports.length === 0) {
-      if (!useDemo) setActiveReport(null);
+      setActiveReport(null);
+      setSelectedDate(null);
       return;
     }
     if (!selectedDate || !reports.some((r) => r.date === selectedDate)) {
       setSelectedDate(reports[0].date);
     }
-  }, [reports, selectedDate, useDemo]);
+  }, [reports, selectedDate]);
 
-  // Load detail for selectedDate
-  const loadDetail = useCallback(
-    async (date: string, silent = false) => {
-      if (useDemo) {
-        const found = demoReports.find((r) => r.date === date) ?? null;
-        setActiveReport(found);
-        return;
-      }
-      if (!silent) setDetailLoading(true);
-      const rep = await fetchReportDetail(date);
-      setActiveReport(rep);
-      if (!silent) setDetailLoading(false);
-    },
-    [useDemo, demoReports],
-  );
+  const loadDetail = useCallback(async (date: string, silent = false) => {
+    if (!silent) setDetailLoading(true);
+    const rep = await fetchReportDetail(date);
+    setActiveReport(rep);
+    if (!silent) setDetailLoading(false);
+  }, []);
 
   useEffect(() => {
     if (selectedDate) {
@@ -245,7 +215,6 @@ export default function App() {
     }
   }, [selectedDate, loadDetail]);
 
-  // Keep selectedSessionId valid for the loaded report (default to latest session of the day)
   useEffect(() => {
     if (!activeReport || activeReport.parsedSessions.length === 0) {
       setSelectedSessionId(null);
@@ -258,14 +227,10 @@ export default function App() {
     }
   }, [activeReport, selectedSessionId]);
 
-  // Subscribe to SSE live updates when not in static mode
+  // Subscribe to SSE live updates
   useEffect(() => {
     if (meta?.isStaticMode) {
       setSseStatus('static');
-      return;
-    }
-    if (useDemo) {
-      setSseStatus('demo');
       return;
     }
     if (!listLoaded) return;
@@ -279,8 +244,6 @@ export default function App() {
           date?: string;
         };
         loadList();
-        if (useDemoRef.current) return;
-
         if (payload.type === 'updated' && payload.date) {
           if (payload.date === selectedDateRef.current) {
             loadDetail(payload.date, true);
@@ -308,9 +271,9 @@ export default function App() {
       setSseStatus('connecting');
     };
     return () => es.close();
-  }, [meta?.isStaticMode, useDemo, listLoaded, loadList, loadDetail]);
+  }, [meta?.isStaticMode, listLoaded, loadList, loadDetail]);
 
-  // Execute cross-day search when active
+  // Execute cross-day search
   useEffect(() => {
     if (!isSearchActive) {
       setSearchHits([]);
@@ -319,20 +282,6 @@ export default function App() {
     let cancelled = false;
     const run = async () => {
       setSearchLoading(true);
-      if (useDemo) {
-        const hits = searchReports(demoReports, {
-          q: debouncedQuery,
-          mode: modeFilter,
-          segment: segFilter,
-          gap: gapFilter,
-          onlyReversal,
-        });
-        if (!cancelled) {
-          setSearchHits(hits);
-          setSearchLoading(false);
-        }
-        return;
-      }
       const res = await fetchSearch({
         q: debouncedQuery,
         mode: modeFilter,
@@ -349,7 +298,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [isSearchActive, debouncedQuery, modeFilter, segFilter, gapFilter, onlyReversal, useDemo, demoReports, realReports]);
+  }, [isSearchActive, debouncedQuery, modeFilter, segFilter, gapFilter, onlyReversal, reports]);
 
   const clearFilters = useCallback(() => {
     setQueryInput('');
@@ -359,6 +308,25 @@ export default function App() {
     setGapFilter('all');
     setOnlyReversal(false);
   }, []);
+
+  const handleDirLoaded = useCallback(
+    (res: ReportsListResponse & { resolvedNote?: string }) => {
+      clearFilters();
+      setMeta(res.meta);
+      setReports(res.reports);
+      setLiveToast(null);
+      if (res.reports.length > 0) {
+        const nextDate = res.reports[0].date;
+        setSelectedDate(nextDate);
+        setSelectedSessionId(null);
+        loadDetail(nextDate);
+      } else {
+        setSelectedDate(null);
+        setActiveReport(null);
+      }
+    },
+    [clearFilters, loadDetail],
+  );
 
   const handleEntityClick = useCallback(
     (entityQuery: string) => {
@@ -425,6 +393,10 @@ export default function App() {
       }
 
       if (e.key === 'Escape') {
+        if (dirModalOpen) {
+          setDirModalOpen(false);
+          return;
+        }
         if (showShortcuts) {
           setShowShortcuts(false);
           return;
@@ -438,7 +410,7 @@ export default function App() {
         return;
       }
 
-      if (inInput) return;
+      if (inInput || dirModalOpen) return;
 
       if (e.key === '/') {
         e.preventDefault();
@@ -472,7 +444,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSearchActive, queryInput, clearFilters, reports, selectedDate, activeReport, showShortcuts]);
+  }, [isSearchActive, queryInput, clearFilters, reports, selectedDate, activeReport, showShortcuts, dirModalOpen]);
 
   const activeSession = useMemo(() => {
     if (!activeReport || activeReport.parsedSessions.length === 0) return null;
@@ -481,6 +453,8 @@ export default function App() {
       activeReport.parsedSessions[activeReport.parsedSessions.length - 1]
     );
   }, [activeReport, selectedSessionId]);
+
+  const canSwitchDir = !meta?.isStaticMode;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -544,19 +518,17 @@ export default function App() {
 
           {/* Right controls */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setUseDemo((v) => !v)}
-              className={`hidden sm:inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                useDemo
-                  ? 'bg-violet-50 dark:bg-violet-500/15 border-violet-300 dark:border-violet-500/40 text-violet-700 dark:text-violet-300'
-                  : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
-              }`}
-              title="切换内置演示数据 / 本地真实 reports 目录"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {useDemo ? '退出示例' : '示例'}
-            </button>
+            {canSwitchDir && (
+              <button
+                type="button"
+                onClick={() => setDirModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg border border-sky-300/80 dark:border-sky-500/40 bg-sky-50/80 dark:bg-sky-500/12 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-xs font-semibold transition-colors cursor-pointer"
+                title="加载或切换本地 reports 目录"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">加载目录</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -612,8 +584,10 @@ export default function App() {
             setSelectedDate(d);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          sseStatus={useDemo ? 'demo' : sseStatus}
+          sseStatus={sseStatus}
           reportsDir={meta?.reportsDir || ''}
+          canSwitchDir={canSwitchDir}
+          onOpenDirPicker={() => setDirModalOpen(true)}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
         />
@@ -655,7 +629,6 @@ export default function App() {
             {/* Compact Multi-Dim Filter Bar */}
             {reports.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                {/* Mode filter */}
                 <select
                   value={modeFilter}
                   onChange={(e) => setModeFilter(e.target.value as SessionMode | 'all')}
@@ -668,7 +641,6 @@ export default function App() {
                   <option value="offmarket">休市前瞻</option>
                 </select>
 
-                {/* Segment filter */}
                 <select
                   value={segFilter}
                   onChange={(e) => setSegFilter(e.target.value as AiSegment | 'all')}
@@ -680,7 +652,6 @@ export default function App() {
                   <option value="downstream">下游应用</option>
                 </select>
 
-                {/* Info-gap filter */}
                 <select
                   value={gapFilter}
                   onChange={(e) => setGapFilter(e.target.value as GapLevel | 'all')}
@@ -693,7 +664,6 @@ export default function App() {
                   <option value="priced_in">🟢 已充分发酵</option>
                 </select>
 
-                {/* Reversal quick pill */}
                 <button
                   type="button"
                   onClick={() => setOnlyReversal((v) => !v)}
@@ -719,33 +689,34 @@ export default function App() {
               </div>
             )}
 
-            {/* Main Content: Search Timeline vs Report Reader vs Empty Onboarding */}
+            {/* Main Content: Entrance Dir Loader vs Search Timeline vs Report Reader */}
             {reports.length === 0 && listLoaded ? (
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1526] p-8 sm:p-10 text-center max-w-2xl mx-auto mt-6 shadow-xs">
-                <div className="w-12 h-12 rounded-2xl bg-sky-500/12 border border-sky-500/30 flex items-center justify-center mx-auto mb-4">
-                  <FolderOpen className="w-6 h-6 text-sky-500" />
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1526] p-6 sm:p-8 max-w-2xl mx-auto mt-6 shadow-xs space-y-5">
+                <div className="flex items-start gap-4">
+                  <div className="w-11 h-11 rounded-2xl bg-sky-500/12 border border-sky-500/30 flex items-center justify-center shrink-0">
+                    <FolderOpen className="w-5 h-5 text-sky-500" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                      加载 ai-wire 的 reports 目录
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                      选择一个存放 <code className="font-mono text-xs">YYYY-MM-DD.md</code> 的目录，即可实时渲染并开启监听。
+                    </p>
+                  </div>
                 </div>
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
-                  暂未在监听目录中发现简报文件
-                </h2>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-4">
-                  当前只读监听目录：
-                  <code className="mx-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-xs text-sky-600 dark:text-sky-300">
-                    {meta?.reportsDir || '未配置'}
-                  </code>
-                  <br />
-                  只要你在 <code className="font-mono text-xs">ai-wire</code> 中跑一次「盘前 / 午盘 / 盘后 / 休市」，生成 <code className="font-mono text-xs">reports/YYYY-MM-DD.md</code> 后本页面会自动热刷新展示。
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setUseDemo(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white text-sm font-semibold hover:opacity-95 shadow-sm cursor-pointer"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    加载内置演示简报先体验
-                  </button>
-                </div>
+
+                {canSwitchDir ? (
+                  <DirPickerPanel
+                    currentDir={meta?.reportsDir || ''}
+                    dirExists={Boolean(meta?.dirExists)}
+                    onLoaded={handleDirLoaded}
+                  />
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    当前为静态归档模式，且未打包任何简报文件。请在本地运行 <code className="font-mono">npm run build:static</code> 重新构建。
+                  </p>
+                )}
               </div>
             ) : isSearchActive ? (
               <SearchTimeline
@@ -762,7 +733,6 @@ export default function App() {
               </div>
             ) : activeReport && activeSession ? (
               <div className="space-y-4">
-                {/* Session switcher tabs for the selected date */}
                 {activeReport.parsedSessions.length > 1 && (
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                     {activeReport.parsedSessions.map((sess, idx) => {
@@ -809,6 +779,15 @@ export default function App() {
           </div>
         </main>
       </div>
+
+      {/* Directory Picker Modal */}
+      <DirPickerModal
+        open={dirModalOpen}
+        currentDir={meta?.reportsDir || ''}
+        dirExists={Boolean(meta?.dirExists)}
+        onClose={() => setDirModalOpen(false)}
+        onLoaded={handleDirLoaded}
+      />
 
       {/* Keyboard shortcuts modal */}
       {showShortcuts && (

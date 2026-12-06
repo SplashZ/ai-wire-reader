@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+const READER_CONFIG_FILE = '.reader-config.json';
+
 export function loadDotEnv(projectRoot: string): Record<string, string> {
   const envPath = path.join(projectRoot, '.env');
   const out: Record<string, string> = {};
@@ -28,6 +30,26 @@ export function loadDotEnv(projectRoot: string): Record<string, string> {
   return out;
 }
 
+export function loadSavedReportsDir(projectRoot: string): string | null {
+  const cfgPath = path.join(projectRoot, READER_CONFIG_FILE);
+  if (!fs.existsSync(cfgPath)) return null;
+  try {
+    const data = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as { reportsDir?: string };
+    return data.reportsDir?.trim() ? path.resolve(projectRoot, data.reportsDir.trim()) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveReportsDir(projectRoot: string, reportsDir: string): void {
+  const cfgPath = path.join(projectRoot, READER_CONFIG_FILE);
+  fs.writeFileSync(
+    cfgPath,
+    JSON.stringify({ reportsDir: path.resolve(reportsDir), updatedAt: new Date().toISOString() }, null, 2),
+    'utf-8',
+  );
+}
+
 export function resolveReportsDir(projectRoot: string, argv: string[] = process.argv): string {
   // 1. CLI --dir <path>
   const dirFlagIdx = argv.findIndex((a) => a === '--dir' || a.startsWith('--dir='));
@@ -40,12 +62,15 @@ export function resolveReportsDir(projectRoot: string, argv: string[] = process.
   if (process.env.REPORTS_DIR) {
     return path.resolve(projectRoot, process.env.REPORTS_DIR);
   }
-  // 3. .env file
+  // 3. UI-persisted .reader-config.json
+  const saved = loadSavedReportsDir(projectRoot);
+  if (saved) return saved;
+  // 4. .env file
   const dot = loadDotEnv(projectRoot);
   if (dot.REPORTS_DIR) {
     return path.resolve(projectRoot, dot.REPORTS_DIR);
   }
-  // 4. Default sibling ai-wire/reports
+  // 5. Default sibling ai-wire/reports
   return path.resolve(projectRoot, '../ai-wire/reports');
 }
 

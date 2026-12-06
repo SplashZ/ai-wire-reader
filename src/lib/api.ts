@@ -13,6 +13,18 @@ interface StaticBundle {
   reports: DailyReport[];
 }
 
+export interface SwitchDirResult {
+  ok: boolean;
+  data?: ReportsListResponse & { resolvedNote?: string };
+  error?: string;
+}
+
+export interface PickDirResult {
+  canceled: boolean;
+  path?: string;
+  error?: string;
+}
+
 let cachedStaticBundle: StaticBundle | null = null;
 let staticChecked = false;
 
@@ -115,4 +127,33 @@ export async function fetchSearch(params: {
     return { query: params.q || '', total: hits.length, hits };
   }
   return { query: params.q || '', total: 0, hits: [] };
+}
+
+export async function updateReportsDir(reportsDir: string): Promise<SwitchDirResult> {
+  try {
+    const res = await fetch('/api/config/reports-dir', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reportsDir }),
+    });
+    const data = (await res.json()) as (ReportsListResponse & { resolvedNote?: string; error?: string });
+    if (!res.ok) {
+      return { ok: false, error: data.error || '加载目录失败' };
+    }
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: '无法连接本地服务，请确认 ai-wire-reader 正在运行' };
+  }
+}
+
+export async function pickLocalDirectory(): Promise<PickDirResult> {
+  try {
+    const res = await fetch('/api/pick-dir', { method: 'POST' });
+    if (!res.ok) {
+      return { canceled: true, error: '无法打开系统文件夹选择框，请直接粘贴路径加载' };
+    }
+    return (await res.json()) as PickDirResult;
+  } catch {
+    return { canceled: true, error: '无法打开系统文件夹选择框，请直接粘贴路径加载' };
+  }
 }

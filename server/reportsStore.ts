@@ -28,7 +28,7 @@ export interface WatchDeltaEvent {
 const DATE_MD_RE = /^(\d{4}-\d{2}-\d{2})\.md$/;
 
 export class ReportsStore extends EventEmitter {
-  public readonly reportsDir: string;
+  public reportsDir: string;
   private cache = new Map<string, CacheEntry>();
   private dirWatcher: fs.FSWatcher | null = null;
   private parentWatcher: fs.FSWatcher | null = null;
@@ -43,6 +43,34 @@ export class ReportsStore extends EventEmitter {
     this.fullScan();
   }
 
+  public setReportsDir(nextDir: string): void {
+    const resolved = path.resolve(nextDir);
+    this.stopWatchers();
+    this.cache.clear();
+    this.reportsDir = resolved;
+    this.fullScan();
+    if (!this.closed) {
+      this.startWatching();
+    }
+    this.emit('delta', {
+      type: 'rescan',
+      timestamp: new Date().toISOString(),
+    } satisfies WatchDeltaEvent);
+  }
+
+  private stopWatchers(): void {
+    this.dirWatcher?.close();
+    this.dirWatcher = null;
+    this.parentWatcher?.close();
+    this.parentWatcher = null;
+    if (this.parentPollTimer) {
+      clearInterval(this.parentPollTimer);
+      this.parentPollTimer = null;
+    }
+    for (const t of this.debounceTimers.values()) clearTimeout(t);
+    this.debounceTimers.clear();
+  }
+
   public startWatching(): void {
     if (this.closed) return;
     if (fs.existsSync(this.reportsDir)) {
@@ -54,16 +82,7 @@ export class ReportsStore extends EventEmitter {
 
   public close(): void {
     this.closed = true;
-    this.dirWatcher?.close();
-    this.dirWatcher = null;
-    this.parentWatcher?.close();
-    this.parentWatcher = null;
-    if (this.parentPollTimer) {
-      clearInterval(this.parentPollTimer);
-      this.parentPollTimer = null;
-    }
-    for (const t of this.debounceTimers.values()) clearTimeout(t);
-    this.debounceTimers.clear();
+    this.stopWatchers();
   }
 
   private watchForDirCreation(): void {
