@@ -81,7 +81,7 @@ Click any company/ticker chip (or press `Ctrl+K`) to inspect every historical ca
 2. **One-Click Launch `ai-wire-reader`**:
    - **Windows**: Double-click `start.bat` (or run `.\start.bat` in terminal)
    - **macOS / Linux**: Run `./start.sh`
-   - Automatically installs dependencies & builds on first launch, picks a free port if `5173` is busy, exposes local + LAN URLs, and opens your browser automatically.
+   - Automatically installs dependencies & builds on first launch, picks a free port if `5188` is busy (probing both IPv4 & IPv6), exposes local + LAN URLs, and opens your browser automatically.
    - Optional flags: `--dir /path/to/reports`, `--port 5180`, `--rebuild`, `--no-open`.
 
    No default directory is hardcoded — on first launch, click **"Select Local Folder"** or paste the path to your `ai-wire` `reports/` directory (or the `ai-wire` root folder containing `reports/`). Your chosen path is saved locally in `.reader-config.json` (gitignored) and watched in real time as `ai-wire` appends new sessions.
@@ -90,8 +90,8 @@ Click any company/ticker chip (or press `Ctrl+K`) to inspect every historical ca
 ```bash
 # Development mode with Vite HMR (local or LAN mobile access)
 npm install
-npm run dev        # http://localhost:5173
-npm run dev:lan    # Exposes http://192.168.x.x:5173 for phone/tablet on Wi-Fi
+npm run dev        # http://localhost:5188
+npm run dev:lan    # Exposes http://192.168.x.x:5188 for phone/tablet on Wi-Fi
 
 # Manual production build & run
 npm run build && npm run start -- --open

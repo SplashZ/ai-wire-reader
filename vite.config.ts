@@ -6,7 +6,7 @@ import { aiWireReportsPlugin } from './server/vitePlugin.ts';
 export default defineConfig({
   plugins: [react(), tailwindcss(), aiWireReportsPlugin(process.cwd())],
   server: {
-    port: 5173,
+    port: 5188,
     strictPort: false,
   },
 });

@@ -30,7 +30,7 @@ if not exist "node_modules\" (
 
 set "NEED_BUILD=0"
 if not exist "dist\index.html" set "NEED_BUILD=1"
-echo %* | findstr /I "--rebuild" >nul && set "NEED_BUILD=1"
+for %%A in (%*) do if /I "%%~A"=="--rebuild" set "NEED_BUILD=1"
 
 if "%NEED_BUILD%"=="1" (
     echo [2/3] Building production bundle...

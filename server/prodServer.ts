@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -22,6 +23,38 @@ function resolveCliPort(fallback: number, argv: string[] = process.argv): number
     if (Number.isInteger(num) && num > 0 && num < 65536) return num;
   }
   return fallback;
+}
+
+function canBind(port: number, host: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const tester = net.createServer();
+    tester.once('error', (err: NodeJS.ErrnoException) => {
+      // Ignore IPv6 unavailable on IPv4-only hosts
+      if (err.code === 'EADDRNOTAVAIL' || err.code === 'EAFNOSUPPORT') {
+        resolve(true);
+        return;
+      }
+      resolve(false);
+    });
+    tester.once('listening', () => {
+      tester.close(() => resolve(true));
+    });
+    tester.listen({ port, host, exclusive: true });
+  });
+}
+
+async function findFreePort(startPort: number, maxAttempts = 30): Promise<number> {
+  for (let offset = 0; offset <= maxAttempts; offset++) {
+    const candidate = startPort + offset;
+    // Probe BOTH IPv4 and IPv6 loopback so Windows dual-stack never silently collides
+    // with an IPv6-only Vite/Next server on localhost.
+    const [ok4, ok6] = await Promise.all([
+      canBind(candidate, '127.0.0.1'),
+      canBind(candidate, '::1'),
+    ]);
+    if (ok4 && ok6) return candidate;
+  }
+  throw new Error(`No free port found in range ${startPort}-${startPort + maxAttempts}`);
 }
 
 function openBrowser(url: string): void {
@@ -76,43 +109,6 @@ const server = http.createServer((req, res) => {
   });
 });
 
-let currentPort = initialPort;
-const maxAttempts = 20;
-let attempts = 0;
-
-server.on('error', (err: NodeJS.ErrnoException) => {
-  if (err.code === 'EADDRINUSE' && attempts < maxAttempts) {
-    attempts += 1;
-    currentPort += 1;
-    server.listen(currentPort, '0.0.0.0');
-    return;
-  }
-  console.error(`[ai-wire-reader] Failed to start server: ${err.message}`);
-  store.close();
-  process.exit(1);
-});
-
-server.on('listening', () => {
-  const localUrl = `http://localhost:${currentPort}/`;
-  console.log(`\n  ai-wire-reader running (read-only):`);
-  console.log(`  -> Local:   ${localUrl}`);
-  const nets = os.networkInterfaces();
-  for (const list of Object.values(nets)) {
-    for (const addr of list || []) {
-      if (addr.family === 'IPv4' && !addr.internal) {
-        console.log(`  -> Network: http://${addr.address}:${currentPort}/`);
-      }
-    }
-  }
-  console.log(`  -> Reports: ${reportsDir || '(unconfigured - select in UI)'}`);
-  console.log(`  -> Press Ctrl+C to stop.\n`);
-  if (shouldOpen) {
-    openBrowser(localUrl);
-  }
-});
-
-server.listen(currentPort, '0.0.0.0');
-
 let shuttingDown = false;
 function shutdown(): void {
   if (shuttingDown) return;
@@ -126,3 +122,49 @@ function shutdown(): void {
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const) {
   process.on(sig, shutdown);
 }
+
+async function start(): Promise<void> {
+  const freePort = await findFreePort(initialPort);
+  if (freePort !== initialPort) {
+    console.log(`  [ai-wire-reader] Port ${initialPort} is in use; switched to ${freePort}.`);
+  }
+
+  server.once('listening', () => {
+    const localUrl = `http://localhost:${freePort}/`;
+    console.log(`\n  ai-wire-reader running (read-only):`);
+    console.log(`  -> Local:   ${localUrl}`);
+    const nets = os.networkInterfaces();
+    for (const list of Object.values(nets)) {
+      for (const addr of list || []) {
+        if (addr.family === 'IPv4' && !addr.internal) {
+          console.log(`  -> Network: http://${addr.address}:${freePort}/`);
+        }
+      }
+    }
+    console.log(`  -> Reports: ${reportsDir || '(unconfigured - select in UI)'}`);
+    console.log(`  -> Press Ctrl+C or close window to stop.\n`);
+    if (shouldOpen) {
+      openBrowser(localUrl);
+    }
+  });
+
+  server.once('error', (err: NodeJS.ErrnoException) => {
+    // Fallback to IPv4-only if dual-stack :: is unavailable
+    if (err.code === 'EAFNOSUPPORT' || err.code === 'EADDRNOTAVAIL') {
+      server.listen({ port: freePort, host: '0.0.0.0' });
+      return;
+    }
+    console.error(`[ai-wire-reader] Failed to start server: ${err.message}`);
+    store.close();
+    process.exit(1);
+  });
+
+  // Dual-stack bind serves both IPv6 localhost (::1) and IPv4 (127.0.0.1 / LAN)
+  server.listen({ port: freePort, host: '::', ipv6Only: false });
+}
+
+start().catch((err: unknown) => {
+  console.error(`[ai-wire-reader] ${err instanceof Error ? err.message : String(err)}`);
+  store.close();
+  process.exit(1);
+});

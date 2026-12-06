@@ -81,7 +81,7 @@
 2. **一键启动 `ai-wire-reader`**：
    - **Windows**：直接双击根目录的 **`start.bat`**（或在终端运行 `.\start.bat`）
    - **macOS / Linux**：终端运行 **`./start.sh`**
-   - 首次启动自动安装依赖并构建，端口被占用时自动顺延，同时输出本机与局域网手机访问地址，并在服务就绪后自动打开浏览器。
+   - 首次启动自动安装依赖并构建，端口 `5188` 若被占用会自动探测 IPv4/IPv6 并顺延至空闲端口，同时输出本机与局域网手机访问地址，并在服务就绪后自动打开浏览器。
    - 支持可选参数：`--dir D:\path\to\reports`、`--port 5180`、`--rebuild`、`--no-open`。
 
    首次打开页面不会预填硬编码路径，直接点击「选择本地文件夹…」浏览选中，或粘贴你的 `ai-wire` `reports/` 路径（也可直接选 `ai-wire` 根目录，自动识别子目录）。选定路径会自动记住在本地 `.reader-config.json`（已被 `.gitignore` 忽略），后续 `ai-wire` 每次写入新简报都会自动热刷新展示。
@@ -90,8 +90,8 @@
 ```bash
 # 开发态热更新（本机或局域网手机阅读）
 npm install
-npm run dev        # http://localhost:5173
-npm run dev:lan    # 暴露 http://192.168.x.x:5173 供同一 Wi-Fi 下手机/平板访问
+npm run dev        # http://localhost:5188
+npm run dev:lan    # 暴露 http://192.168.x.x:5188 供同一 Wi-Fi 下手机/平板访问
 
 # 手动构建与启动生产服务
 npm run build && npm run start -- --open

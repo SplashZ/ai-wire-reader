@@ -75,7 +75,7 @@ export function resolveReportsDir(projectRoot: string, argv: string[] = process.
 }
 
 export function resolvePort(projectRoot: string): number {
-  if (process.env.PORT) return Number(process.env.PORT) || 5173;
+  if (process.env.PORT) return Number(process.env.PORT) || 5188;
   const dot = loadDotEnv(projectRoot);
-  return Number(dot.PORT) || 5173;
+  return Number(dot.PORT) || 5188;
 }
