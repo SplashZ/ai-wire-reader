@@ -1,0 +1,104 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'Cascadia Code', 'JetBrains Mono', 'Consolas', monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 dark:bg-[#070b14] dark:text-slate-100 transition-colors duration-150;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.48);
+}
+
+/* Clean Markdown Typography */
+.md-prose {
+  font-size: 0.92rem;
+  line-height: 1.72;
+}
+.md-prose h1,
+.md-prose h2,
+.md-prose h3,
+.md-prose h4 {
+  @apply font-bold tracking-tight text-slate-900 dark:text-slate-50 mt-5 mb-2.5;
+}
+.md-prose h2 {
+  @apply text-lg pb-2 border-b border-slate-200 dark:border-slate-800;
+}
+.md-prose h3 {
+  @apply text-base;
+}
+.md-prose p {
+  @apply my-2.5 text-slate-700 dark:text-slate-300;
+}
+.md-prose ul,
+.md-prose ol {
+  @apply my-2.5 pl-5 space-y-1.5 text-slate-700 dark:text-slate-300;
+}
+.md-prose ul {
+  @apply list-disc;
+}
+.md-prose ol {
+  @apply list-decimal;
+}
+.md-prose li > ul,
+.md-prose li > ol {
+  @apply mt-1.5 mb-1;
+}
+.md-prose a {
+  @apply text-sky-600 dark:text-sky-400 underline underline-offset-2 decoration-sky-500/40 hover:decoration-sky-400;
+}
+.md-prose code {
+  @apply font-mono text-[0.83em] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-slate-800 dark:text-cyan-200 border border-slate-200/80 dark:border-slate-700/70;
+}
+.md-prose pre {
+  @apply my-3 p-3.5 rounded-xl overflow-x-auto bg-slate-900 text-slate-100 border border-slate-800;
+}
+.md-prose pre code {
+  @apply bg-transparent border-0 p-0 text-slate-100;
+}
+.md-prose blockquote {
+  @apply my-3 pl-4 py-1 border-l-4 border-sky-500/60 bg-sky-50/70 dark:bg-sky-950/30 rounded-r-lg text-slate-700 dark:text-slate-300;
+}
+.md-prose table {
+  @apply w-full my-3 border-collapse text-sm;
+}
+.md-prose th {
+  @apply text-left font-semibold px-3 py-2 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700;
+}
+.md-prose td {
+  @apply px-3 py-2 border border-slate-200 dark:border-slate-800;
+}
+.md-prose hr {
+  @apply my-4 border-slate-200 dark:border-slate-800;
+}
