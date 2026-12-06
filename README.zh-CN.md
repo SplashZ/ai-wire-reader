@@ -1,0 +1,143 @@
+<div align="center">
+
+<h1>ai-wire-reader</h1>
+
+<p>
+  <strong>面向 <a href="https://github.com/SplashZ/ai-wire">ai-wire</a> 生成的 Markdown 简报打造的只读、零侵入投研阅览台与跨日检索中心。</strong>
+</p>
+
+[![Vite 6](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=0f172a)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Tailwind CSS v4](https://img.shields.io/badge/Tailwind%20CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](LICENSE)
+
+<p>
+  <a href="README.md">English</a> · <strong>简体中文</strong>
+</p>
+
+</div>
+
+---
+
+## 为什么做 `ai-wire-reader`？
+
+[`ai-wire`](https://github.com/SplashZ/ai-wire) 刻意保持为纯净、零依赖的 Agent Skill，将每日盘前/午盘/盘后及休市简报归档为纯 Markdown（`reports/YYYY-MM-DD.md`）。
+
+`ai-wire-reader` 是与它完全解耦的独立配套 Web 阅览器：**严格只读、绝不修改原始 `.md` 文件、不改动 Skill 任何代码**，把结构化简报实时升级为高对比度投研终端界面，并补齐跨日标的追踪、实时热刷新与多端阅读体验。
+
+---
+
+## 核心特性
+
+- **严格只读、零侵入**：默认不写死任何路径，打开即由用户自行选择或输入 `reports/` 目录，绝不污染原始 Markdown 归档。
+- **网页内秒开本地目录浏览器**：入口页、顶部栏和侧边栏均提供目录加载入口；点击「选择本地文件夹…」直接呼出内置本地目录浏览器（彻底避免后台守护进程下系统弹窗卡死，支持手机局域网浏览），自动标出「含 N 份简报」或「含 `reports/`」的文件夹，选中项目根目录时自动定位其下 `reports/` 子目录，并本地记忆最近目录。
+- **零丢字渐进式语义渲染**：
+  - 自动按 `盘前 / 午盘休市 / 盘后 / 休市前瞻` 拆分为当日多时段 Tab。
+  - 将顶部开盘结论、美/港股外盘风向标、**P0 硬核催化卡片**（三级视觉权重：`🔴 高信息差` 与 `⚠️ 辟谣反转` 强聚焦，`🟠 假期已热议·防兑现` 琥珀警示，`🟢 已充分发酵` 适度降饱和）、紧凑 **P1 重点跟踪**、主线演进串联与底部降噪统计升级为高可读卡片。
+  - 任何大模型偶发格式变动或自由段落，原位回退给 `react-markdown + remark-gfm` 渲染，**100% 零丢字**；随时按 `M` 一键切换「语义卡片视图 / 原味 MD」。
+- **跨日检索与点击标的查时间线**：按 `Ctrl+K`（或直接点击 P0 卡片/外盘风向标中的任意公司与股票代码芯片，如 `寒武纪 688256`、`NVDA`），立刻查看该标的在所有历史简报中的催化时间线；支持组合筛选时段、上/中/下游环节、信息差等级与辟谣/反转，并同步 URL 支持浏览器前进/后退。
+- **增量内存索引与非侵入式 SSE 热刷新**：服务端按 `(mtimeMs, size)` 增量缓存解析结果，文件变更时仅重解析改动文件；针对 Windows `fs.watch` 做 300ms 尾防抖 + 25 秒 SSE 心跳；`ai-wire` 写入新简报时当前页原地平滑刷新，浏览历史日期时弹出非侵入式顶部跳转胶囊。
+- **交易员细节打磨**：默认暗黑投研终端风 + 一键切明亮模式；默认 A 股 **红涨绿跌** + 一键切美港股 **绿涨红跌**（附显式 `+`/`-`、`▲`/`▼` 与 `tabular-nums`）；移动端抽屉导航 + `npm run dev:lan` 局域网手机浏览；支持 `npm run build:static` 一键静态导出部署。
+
+---
+
+## 快速上手
+
+### 1. 运行前提
+- **Node.js 20+**（已在 Node.js 22 实测通过）。
+
+### 2. 安装与本地启动
+```bash
+npm install
+npm run dev        # 浏览器访问 http://localhost:5173
+```
+首次打开页面不会预填硬编码路径，直接点击「选择本地文件夹…」浏览选中，或粘贴你的 `ai-wire` `reports/` 路径即可加载；选定的目录会自动记录到本地 `.reader-config.json`（已被 `.gitignore` 忽略）。
+
+### 3. 手机 / 平板局域网阅读
+```bash
+npm run dev:lan
+```
+在同一 Wi-Fi 下用手机打开终端打印的 `Network: http://192.168.x.x:5173/` 地址即可。
+
+### 4. 生产运行或静态导出部署
+```bash
+# 本地生产模式（托管 dist/ 并保持本地文件实时监听）
+npm run build
+npm run start
+
+# 可选：通过命令行显式指定 reports 目录
+npm run start -- --dir D:\path\to\ai-wire\reports
+
+# 静态导出（将当前 reports/*.md 打包进 dist/，可直接推到 Vercel / Cloudflare Pages / GitHub Pages）
+npm run build:static
+```
+
+也可以在 `.env` 中按需预配置 `REPORTS_DIR` 或 `PORT`（参考 [.env.example](.env.example)）。
+
+---
+
+## 交易员快捷键
+
+| 快捷键 | 功能 |
+| :--- | :--- |
+| `Ctrl+K` 或 `/` | 聚焦全局搜索 / 查个股历史催化时间线 |
+| `↑` / `↓` | 切换上一个 / 下一个日期的简报 |
+| `1` – `4` | 切换当日盘前 / 午盘 / 盘后 / 休市时段 Tab |
+| `M` | 切换「语义卡片视图」与「原味 Markdown 视图」 |
+| `Esc` | 清空搜索与筛选条件，或关闭当前弹窗 |
+
+---
+
+## 目录结构与本地 API
+
+<details>
+<summary><strong>展开查看工程结构与只读 HTTP 接口列表</strong></summary>
+
+```text
+ai-wire-reader/
+├── server/
+│   ├── env.ts                # CLI / 环境变量 / .reader-config.json / .env 路径解析
+│   ├── reportsStore.ts       # (mtimeMs, size) 增量索引 + 300ms 防抖文件监听
+│   ├── httpHandler.ts        # 本地只读 API 与 SSE 事件流处理
+│   ├── vitePlugin.ts         # Vite 开发态挂载中间件
+│   └── prodServer.ts         # 独立 Node 生产服务（含 SSE 优雅关闭）
+├── scripts/
+│   └── exportStatic.ts       # 将 reports/*.md 预编译为 public/static-reports.json
+├── src/
+│   ├── lib/
+│   │   ├── types.ts          # 简报、时段、P0/P1、外盘与检索类型定义
+│   │   ├── parser.ts         # 零丢字渐进式 Markdown 解析与跨日检索引擎
+│   │   └── api.ts            # 本地 API 与静态包自动回退客户端
+│   ├── components/
+│   │   ├── DirPicker.tsx     # 内置本地目录浏览器、路径输入与最近目录记忆
+│   │   ├── Sidebar.tsx       # 按月折叠归档导航与移动端抽屉菜单
+│   │   ├── SessionView.tsx   # 时段主视图、置顶横幅、卡片/原味 MD 切换
+│   │   ├── P0Card.tsx        # 信息差权重 P0 卡片与可点击产业链标的芯片
+│   │   ├── MarketPulseStrip.tsx  # 支持红涨绿跌/绿涨红跌的外盘风向标条
+│   │   ├── SearchTimeline.tsx    # 跨日标的与多维筛选催化时间线
+│   │   ├── MarkdownView.tsx  # react-markdown + remark-gfm 排版渲染器
+│   │   └── badges.ts         # 时段、环节、信息差与多空色标规范
+│   └── App.tsx               # URL 状态同步、SSE 更新胶囊、快捷键与主题管理
+├── .env.example
+├── LICENSE
+└── package.json
+```
+
+**本地只读接口一览**：
+- `GET /api/reports` — 全部日期摘要、时段统计与当前目录元信息
+- `GET /api/reports/:date` — 指定日期（`YYYY-MM-DD`）的解析结构与原始 Markdown
+- `GET /api/search?q=&mode=&segment=&gap=&reversal=` — 跨日关键词与多维条件检索
+- `GET /api/fs/list?dir=` — 内置本地目录浏览器列目录与简报数量统计
+- `POST /api/config/reports-dir` — 热切换并持久化记住监听的 `reports/` 目录
+- `GET /api/events` — SSE 实时变更推送（25 秒心跳保活）
+
+</details>
+
+---
+
+## 免责声明与开源协议
+
+> 本项目仅用于个人公开财经科技资讯归档的本地化阅读与检索辅助，**不构成任何投资建议**。
+
+本项目基于 [MIT License](LICENSE) 开源发布。
