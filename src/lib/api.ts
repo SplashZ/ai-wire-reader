@@ -19,9 +19,19 @@ export interface SwitchDirResult {
   error?: string;
 }
 
-export interface PickDirResult {
-  canceled: boolean;
-  path?: string;
+export interface FsDirEntry {
+  name: string;
+  path: string;
+  mdCount: number;
+  hasReportsSub: boolean;
+}
+
+export interface FsListResponse {
+  current: string;
+  parent: string | null;
+  currentMdCount: number;
+  quickPaths: Array<{ label: string; path: string }>;
+  entries: FsDirEntry[];
   error?: string;
 }
 
@@ -129,6 +139,15 @@ export async function fetchSearch(params: {
   return { query: params.q || '', total: 0, hits: [] };
 }
 
+export async function fetchFsList(dir?: string): Promise<FsListResponse> {
+  const qs = dir ? `?dir=${encodeURIComponent(dir)}` : '';
+  const res = await fetch(`/api/fs/list${qs}`, { cache: 'no-store' });
+  if (!res.ok) {
+    throw new Error('读取本地目录失败');
+  }
+  return (await res.json()) as FsListResponse;
+}
+
 export async function updateReportsDir(reportsDir: string): Promise<SwitchDirResult> {
   try {
     const res = await fetch('/api/config/reports-dir', {
@@ -136,24 +155,12 @@ export async function updateReportsDir(reportsDir: string): Promise<SwitchDirRes
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reportsDir }),
     });
-    const data = (await res.json()) as (ReportsListResponse & { resolvedNote?: string; error?: string });
+    const data = (await res.json()) as ReportsListResponse & { resolvedNote?: string; error?: string };
     if (!res.ok) {
       return { ok: false, error: data.error || '加载目录失败' };
     }
     return { ok: true, data };
   } catch {
     return { ok: false, error: '无法连接本地服务，请确认 ai-wire-reader 正在运行' };
-  }
-}
-
-export async function pickLocalDirectory(): Promise<PickDirResult> {
-  try {
-    const res = await fetch('/api/pick-dir', { method: 'POST' });
-    if (!res.ok) {
-      return { canceled: true, error: '无法打开系统文件夹选择框，请直接粘贴路径加载' };
-    }
-    return (await res.json()) as PickDirResult;
-  } catch {
-    return { canceled: true, error: '无法打开系统文件夹选择框，请直接粘贴路径加载' };
   }
 }

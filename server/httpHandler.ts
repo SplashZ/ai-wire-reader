@@ -1,6 +1,6 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AiSegment, GapLevel, SessionMode } from '../src/lib/types.ts';
 import { saveReportsDir } from './env.ts';
@@ -41,87 +41,137 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   });
 }
 
-function openNativeFolderDialog(initialDir?: string): Promise<{ canceled: boolean; path?: string; error?: string }> {
-  return new Promise((resolve) => {
-    if (process.platform === 'win32') {
-      const safeInit = (initialDir && fs.existsSync(initialDir) ? initialDir : '').replace(/'/g, "''");
-      const psScript = [
-        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
-        'Add-Type -AssemblyName System.Windows.Forms',
-        '$owner = New-Object System.Windows.Forms.Form',
-        '$owner.TopMost = $true',
-        '$owner.StartPosition = "Manual"',
-        '$owner.Location = New-Object System.Drawing.Point(-32000, -32000)',
-        '$owner.ShowInTaskbar = $false',
-        '$owner.Show()',
-        '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog',
-        '$dlg.Description = "Select ai-wire reports directory (or workspace root containing reports/)"',
-        '$dlg.ShowNewFolderButton = $false',
-        safeInit ? `$dlg.SelectedPath = '${safeInit}'` : '',
-        '$res = $dlg.ShowDialog($owner)',
-        '$owner.Close()',
-        '$owner.Dispose()',
-        'if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }',
-      ]
-        .filter(Boolean)
-        .join('; ');
-
-      execFile(
-        'powershell.exe',
-        ['-NoProfile', '-STA', '-Command', psScript],
-        { encoding: 'utf8', timeout: 120000 },
-        (err, stdout) => {
-          if (err) {
-            resolve({ canceled: true, error: err.message });
-            return;
-          }
-          const picked = stdout.trim();
-          if (!picked) resolve({ canceled: true });
-          else resolve({ canceled: false, path: picked });
-        },
-      );
-      return;
+function countDateMdFiles(dir: string): number {
+  try {
+    let count = 0;
+    for (const f of fs.readdirSync(dir)) {
+      if (DATE_MD_RE.test(f)) count++;
     }
-
-    if (process.platform === 'darwin') {
-      execFile(
-        'osascript',
-        ['-e', 'POSIX path of (choose folder with prompt "Select ai-wire reports directory")'],
-        { encoding: 'utf8', timeout: 120000 },
-        (err, stdout) => {
-          if (err) {
-            resolve({ canceled: true });
-            return;
-          }
-          const picked = stdout.trim();
-          resolve(picked ? { canceled: false, path: picked } : { canceled: true });
-        },
-      );
-      return;
-    }
-
-    execFile(
-      'zenity',
-      ['--file-selection', '--directory', '--title=Select ai-wire reports directory'],
-      { encoding: 'utf8', timeout: 120000 },
-      (err, stdout) => {
-        if (err) {
-          resolve({ canceled: true, error: 'System folder dialog unavailable; please paste the folder path directly.' });
-          return;
-        }
-        const picked = stdout.trim();
-        resolve(picked ? { canceled: false, path: picked } : { canceled: true });
-      },
-    );
-  });
+    return count;
+  } catch {
+    return 0;
+  }
 }
 
-function hasDateMdFiles(dir: string): boolean {
+function hasReportsSubdir(dir: string): boolean {
   try {
-    return fs.readdirSync(dir).some((f) => DATE_MD_RE.test(f));
+    const sub = path.join(dir, 'reports');
+    return fs.existsSync(sub) && fs.statSync(sub).isDirectory();
   } catch {
     return false;
   }
+}
+
+function listWindowsDrives(): Array<{ name: string; path: string; mdCount: number; hasReportsSub: boolean }> {
+  const drives: Array<{ name: string; path: string; mdCount: number; hasReportsSub: boolean }> = [];
+  for (let code = 65; code <= 90; code++) {
+    const letter = String.fromCharCode(code);
+    const root = `${letter}:\\`;
+    try {
+      if (fs.existsSync(root)) {
+        drives.push({ name: root, path: root, mdCount: 0, hasReportsSub: false });
+      }
+    } catch {
+      // skip inaccessible drive
+    }
+  }
+  return drives;
+}
+
+function listLocalDirectories(rawDir: string | null, projectRoot?: string) {
+  const quickPaths: Array<{ label: string; path: string }> = [];
+  if (process.platform === 'win32') {
+    quickPaths.push({ label: '全部磁盘', path: '__ROOT__' });
+  } else {
+    quickPaths.push({ label: '根目录 /', path: '/' });
+  }
+
+  const workspaceParent = projectRoot ? path.dirname(projectRoot) : '';
+  if (workspaceParent && fs.existsSync(workspaceParent)) {
+    quickPaths.push({ label: path.basename(workspaceParent) || workspaceParent, path: workspaceParent });
+  }
+  const home = os.homedir();
+  if (home && fs.existsSync(home)) {
+    quickPaths.push({ label: '用户主目录', path: home });
+  }
+
+  // Default initial browse location: workspaceParent if available, else drive root
+  let target = (rawDir || '').trim();
+  if (!target) {
+    target = workspaceParent && fs.existsSync(workspaceParent) ? workspaceParent : '__ROOT__';
+  }
+
+  if (target === '__ROOT__') {
+    if (process.platform === 'win32') {
+      return {
+        current: '',
+        parent: null,
+        currentMdCount: 0,
+        quickPaths,
+        entries: listWindowsDrives(),
+      };
+    }
+    target = '/';
+  }
+
+  const resolved = path.resolve(target);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+    return {
+      error: `目录不存在或无访问权限：${resolved}`,
+      current: '',
+      parent: null,
+      currentMdCount: 0,
+      quickPaths,
+      entries: process.platform === 'win32' ? listWindowsDrives() : [],
+    };
+  }
+
+  const parentRaw = path.dirname(resolved);
+  let parent: string | null = null;
+  if (parentRaw !== resolved) {
+    parent = parentRaw;
+  } else if (process.platform === 'win32') {
+    parent = '__ROOT__';
+  }
+
+  const entries: Array<{ name: string; path: string; mdCount: number; hasReportsSub: boolean }> = [];
+  try {
+    const dirents = fs.readdirSync(resolved, { withFileTypes: true });
+    // Avoid heavy scanning inside giant system directories
+    const inspectChildren = dirents.length <= 120;
+    for (const d of dirents) {
+      if (!d.isDirectory()) continue;
+      if (d.name.startsWith('$') || d.name === 'node_modules' || d.name === '.git' || d.name === 'System Volume Information') {
+        continue;
+      }
+      const childPath = path.join(resolved, d.name);
+      const mdCount = inspectChildren ? countDateMdFiles(childPath) : 0;
+      const hasRep = inspectChildren ? hasReportsSubdir(childPath) : false;
+      entries.push({
+        name: d.name,
+        path: childPath,
+        mdCount,
+        hasReportsSub: hasRep,
+      });
+    }
+  } catch {
+    // permission denied on some system dirs
+  }
+
+  entries.sort((a, b) => {
+    const aScore = (a.mdCount > 0 ? 4 : 0) + (a.name.toLowerCase() === 'reports' ? 3 : 0) + (a.hasReportsSub ? 2 : 0);
+    const bScore = (b.mdCount > 0 ? 4 : 0) + (b.name.toLowerCase() === 'reports' ? 3 : 0) + (b.hasReportsSub ? 2 : 0);
+    if (aScore !== bScore) return bScore - aScore;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  });
+
+  return {
+    current: resolved,
+    parent,
+    currentMdCount: countDateMdFiles(resolved),
+    quickPaths,
+    entries,
+  };
 }
 
 export function createApiMiddleware(store: ReportsStore, projectRoot?: string) {
@@ -164,7 +214,14 @@ export function createApiMiddleware(store: ReportsStore, projectRoot?: string) {
       return;
     }
 
-    // 4. POST /api/config/reports-dir -> hot-switch watched reports directory
+    // 4. GET /api/fs/list -> fast in-app local folder browser (zero OS dialog hangs)
+    if (pathname === '/api/fs/list' && req.method === 'GET') {
+      const dirParam = parsed.searchParams.get('dir');
+      sendJson(res, 200, listLocalDirectories(dirParam, projectRoot));
+      return;
+    }
+
+    // 5. POST /api/config/reports-dir -> hot-switch watched reports directory
     if (pathname === '/api/config/reports-dir' && req.method === 'POST') {
       readJsonBody(req)
         .then((body) => {
@@ -184,13 +241,9 @@ export function createApiMiddleware(store: ReportsStore, projectRoot?: string) {
           }
 
           let resolvedNote = '';
-          // Smart UX: if user picked a project root containing a reports/ subfolder, enter it automatically
-          if (!hasDateMdFiles(target)) {
-            const subReports = path.join(target, 'reports');
-            if (fs.existsSync(subReports) && fs.statSync(subReports).isDirectory()) {
-              target = subReports;
-              resolvedNote = '已自动识别并定位到该目录下的 reports/ 子目录';
-            }
+          if (countDateMdFiles(target) === 0 && hasReportsSubdir(target)) {
+            target = path.join(target, 'reports');
+            resolvedNote = '已自动识别并定位到该目录下的 reports/ 子目录';
           }
 
           store.setReportsDir(target);
@@ -209,16 +262,6 @@ export function createApiMiddleware(store: ReportsStore, projectRoot?: string) {
         .catch(() => {
           sendJson(res, 400, { error: '请求体格式错误' });
         });
-      return;
-    }
-
-    // 5. POST /api/pick-dir -> open native OS folder chooser dialog
-    if (pathname === '/api/pick-dir' && req.method === 'POST') {
-      openNativeFolderDialog(store.reportsDir)
-        .then((result) => sendJson(res, 200, result))
-        .catch((err: unknown) =>
-          sendJson(res, 500, { canceled: true, error: err instanceof Error ? err.message : String(err) }),
-        );
       return;
     }
 

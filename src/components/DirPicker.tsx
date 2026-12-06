@@ -1,6 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, FolderOpen, FolderSearch, History, Loader2, X } from 'lucide-react';
-import { pickLocalDirectory, updateReportsDir } from '../lib/api.ts';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowUp,
+  CheckCircle2,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  FolderSearch,
+  HardDrive,
+  History,
+  Loader2,
+  X,
+} from 'lucide-react';
+import { fetchFsList, updateReportsDir, type FsListResponse } from '../lib/api.ts';
 import type { ReportsListResponse } from '../lib/types.ts';
 
 const RECENT_DIRS_KEY = 'ai-wire-recent-dirs';
@@ -27,6 +38,209 @@ function saveRecentDir(dir: string): string[] {
   return next;
 }
 
+interface FolderBrowserOverlayProps {
+  open: boolean;
+  initialDir?: string;
+  onClose: () => void;
+  onSelect: (path: string) => void;
+}
+
+const FolderBrowserOverlay: React.FC<FolderBrowserOverlayProps> = ({
+  open,
+  initialDir,
+  onClose,
+  onSelect,
+}) => {
+  const [data, setData] = useState<FsListResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [err, setErr] = useState<string>('');
+
+  const browse = useCallback(async (dir?: string) => {
+    setLoading(true);
+    setErr('');
+    try {
+      const res = await fetchFsList(dir);
+      setData(res);
+      if (res.error) setErr(res.error);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '读取目录失败');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      browse(initialDir || undefined);
+    }
+  }, [open, initialDir, browse]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#0d1526] shadow-2xl overflow-hidden flex flex-col max-h-[82vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FolderSearch className="w-4 h-4 text-sky-500" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              浏览本地文件夹
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Quick-jump + current path bar */}
+        <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/50 space-y-2.5">
+          {data && data.quickPaths.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {data.quickPaths.map((qp) => (
+                <button
+                  key={qp.path}
+                  type="button"
+                  onClick={() => browse(qp.path)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-sky-400 dark:hover:border-sky-500/60 text-[11px] font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                >
+                  <HardDrive className="w-3 h-3 text-sky-500" />
+                  {qp.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!data?.parent || loading}
+              onClick={() => data?.parent && browse(data.parent)}
+              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+              title="返回上一级目录"
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+              上级
+            </button>
+            <div className="flex-1 h-8 px-3 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950/60 flex items-center font-mono text-xs text-slate-700 dark:text-slate-200 overflow-x-auto whitespace-nowrap">
+              {data?.current || '我的电脑（选择磁盘）'}
+            </div>
+          </div>
+        </div>
+
+        {/* Directory list */}
+        <div className="flex-1 overflow-y-auto p-2.5 min-h-[260px]">
+          {loading ? (
+            <div className="h-48 flex items-center justify-center gap-2 text-xs text-slate-400">
+              <Loader2 className="w-4 h-4 animate-spin text-sky-500" />
+              读取目录中…
+            </div>
+          ) : err ? (
+            <div className="p-4 text-xs text-rose-500">{err}</div>
+          ) : data && data.entries.length === 0 ? (
+            <div className="h-44 flex flex-col items-center justify-center text-xs text-slate-400 dark:text-slate-500">
+              <FolderOpen className="w-7 h-7 mb-2 opacity-50" />
+              <span>当前目录没有子文件夹</span>
+              {data.currentMdCount > 0 && (
+                <span className="mt-1 text-emerald-500 font-semibold">
+                  当前目录已包含 {data.currentMdCount} 份简报，直接点右下角确认即可
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-0.5">
+              {data?.entries.map((entry) => (
+                <button
+                  key={entry.path}
+                  type="button"
+                  onClick={() => browse(entry.path)}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg hover:bg-slate-100/90 dark:hover:bg-slate-800/70 text-left transition-colors cursor-pointer group"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    {entry.mdCount > 0 ? (
+                      <FolderOpen className="w-4 h-4 text-emerald-500 shrink-0" />
+                    ) : entry.hasReportsSub ? (
+                      <Folder className="w-4 h-4 text-sky-500 shrink-0" />
+                    ) : (
+                      <Folder className="w-4 h-4 text-slate-400 group-hover:text-sky-400 shrink-0" />
+                    )}
+                    <span className="text-xs sm:text-[13px] font-medium text-slate-800 dark:text-slate-100 truncate">
+                      {entry.name}
+                    </span>
+                  </span>
+
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {entry.mdCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                        含 {entry.mdCount} 份简报
+                      </span>
+                    )}
+                    {entry.mdCount === 0 && entry.hasReportsSub && (
+                      <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/30">
+                        含 reports/
+                      </span>
+                    )}
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400 opacity-60 group-hover:opacity-100" />
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Footer confirm */}
+        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            {data?.current ? (
+              data.currentMdCount > 0 ? (
+                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                  ✓ 当前目录包含 {data.currentMdCount} 份简报
+                </span>
+              ) : (
+                <span>可选择此目录开始监听（若含 reports/ 子目录将自动定位）</span>
+              )
+            ) : (
+              <span>请先点选一个磁盘进入目录</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 h-8 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={!data?.current}
+              onClick={() => {
+                if (data?.current) {
+                  onSelect(data.current);
+                  onClose();
+                }
+              }}
+              className="px-4 h-8 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-40 text-white text-xs font-semibold shadow-xs cursor-pointer"
+            >
+              选择此目录并加载
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 interface DirPickerPanelProps {
   currentDir: string;
   dirExists: boolean;
@@ -41,7 +255,7 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
   compact = false,
 }) => {
   const [inputPath, setInputPath] = useState<string>(currentDir);
-  const [picking, setPicking] = useState<boolean>(false);
+  const [browserOpen, setBrowserOpen] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [notice, setNotice] = useState<string>('');
@@ -77,22 +291,6 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
     onLoaded(res.data);
   };
 
-  const handleNativeBrowse = async () => {
-    setError('');
-    setNotice('');
-    setPicking(true);
-    const res = await pickLocalDirectory();
-    setPicking(false);
-    if (res.error) {
-      setError(res.error);
-      return;
-    }
-    if (!res.canceled && res.path) {
-      setInputPath(res.path);
-      await applyDirectory(res.path);
-    }
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     applyDirectory(inputPath);
@@ -100,16 +298,18 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
 
   return (
     <div className="space-y-4 text-left">
-      {/* Primary CTA: Native folder picker + direct path input */}
       <div className="flex flex-col sm:flex-row gap-2.5">
         <button
           type="button"
-          onClick={handleNativeBrowse}
-          disabled={picking || loading}
+          onClick={() => {
+            setError('');
+            setBrowserOpen(true);
+          }}
+          disabled={loading}
           className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-60 text-white text-sm font-semibold shadow-sm transition-all cursor-pointer shrink-0"
         >
-          {picking ? <Loader2 className="w-4 h-4 animate-spin" /> : <FolderSearch className="w-4 h-4" />}
-          {picking ? '等待系统选择…' : '选择本地文件夹…'}
+          <FolderSearch className="w-4 h-4" />
+          选择本地文件夹…
         </button>
 
         <form onSubmit={handleSubmit} className="flex-1 flex gap-2">
@@ -125,7 +325,7 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
           />
           <button
             type="submit"
-            disabled={loading || picking}
+            disabled={loading}
             className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 disabled:opacity-60"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
@@ -134,7 +334,6 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
         </form>
       </div>
 
-      {/* Inline feedback */}
       {error && (
         <div className="rounded-lg border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/12 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
           {error}
@@ -147,7 +346,6 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
         </div>
       )}
 
-      {/* Current directory status */}
       {!compact && (
         <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 px-3.5 py-2.5 text-xs text-slate-500 dark:text-slate-400 space-y-1">
           {currentDir ? (
@@ -173,7 +371,6 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
         </div>
       )}
 
-      {/* Recently used directories */}
       {recentDirs.length > 0 && (
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
@@ -186,7 +383,7 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
                 key={dir}
                 type="button"
                 onClick={() => applyDirectory(dir)}
-                disabled={loading || picking}
+                disabled={loading}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-sky-400 dark:hover:border-sky-500/60 font-mono text-[11px] text-slate-600 dark:text-slate-300 transition-colors cursor-pointer max-w-full"
                 title={dir}
               >
@@ -197,6 +394,16 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
           </div>
         </div>
       )}
+
+      <FolderBrowserOverlay
+        open={browserOpen}
+        initialDir={inputPath || currentDir}
+        onClose={() => setBrowserOpen(false)}
+        onSelect={(picked) => {
+          setInputPath(picked);
+          applyDirectory(picked);
+        }}
+      />
     </div>
   );
 };
