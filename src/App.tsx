@@ -192,6 +192,7 @@ export default function App() {
   }, [loadList]);
 
   useEffect(() => {
+    if (!listLoaded) return;
     if (reports.length === 0) {
       setActiveReport(null);
       setSelectedDate(null);
@@ -200,7 +201,7 @@ export default function App() {
     if (!selectedDate || !reports.some((r) => r.date === selectedDate)) {
       setSelectedDate(reports[0].date);
     }
-  }, [reports, selectedDate]);
+  }, [listLoaded, reports, selectedDate]);
 
   const loadDetail = useCallback(async (date: string, silent = false) => {
     if (!silent) setDetailLoading(true);
@@ -216,7 +217,8 @@ export default function App() {
   }, [selectedDate, loadDetail]);
 
   useEffect(() => {
-    if (!activeReport || activeReport.parsedSessions.length === 0) {
+    if (!activeReport) return;
+    if (activeReport.parsedSessions.length === 0) {
       setSelectedSessionId(null);
       return;
     }

@@ -28,6 +28,31 @@
 
 ---
 
+## Screenshots
+
+### 1. Midday Break Multi-Session Briefing
+Instant session tab switching (`1 Pre-market` / `2 Midday Break` / `3 Post-market`), top-line pre-13:00 verdict banner, urgency-weighted P0 cards, and clickable two-tier supply-chain chips (`Direct Hits` + `Sector Ripple`).
+
+<p align="center">
+  <img src="docs/assets/preview-midday.png" alt="ai-wire-reader Midday Break Multi-Session Briefing" width="100%" />
+</p>
+
+### 2. Off-Market Holiday & Weekend Preview
+Reopen overview card, US + HK market pulse strip with A-share Red-Up / US Green-Up toggle, and collapsible monthly archive sidebar.
+
+<p align="center">
+  <img src="docs/assets/preview-offmarket.png" alt="ai-wire-reader Off-Market Holiday and Weekend Preview" width="100%" />
+</p>
+
+### 3. Cross-Day Ticker Catalyst Timeline
+Click any company/ticker chip (or press `Ctrl+K`) to inspect every historical catalyst for that entity across all archived dates, with one-click jump back to the original session briefing.
+
+<p align="center">
+  <img src="docs/assets/preview-search-timeline.png" alt="ai-wire-reader Cross-Day Ticker Catalyst Timeline" width="100%" />
+</p>
+
+---
+
 ## Key Features
 
 - **Strict Read-Only & Zero Intrusion**: Never modifies original `.md` files and requires zero changes to the `ai-wire` skill. Starts with an empty directory by default so you choose what to load.
@@ -119,6 +144,7 @@ ai-wire-reader/
 │   │   ├── MarkdownView.tsx  # Styled react-markdown + remark-gfm renderer
 │   │   └── badges.ts         # Consistent mode, segment, info-gap & sentiment styles
 │   └── App.tsx               # URL state sync, SSE live toast, keyboard shortcuts & theme state
+├── docs/assets/              # Real UI screenshots for README
 ├── .env.example
 ├── LICENSE
 └── package.json

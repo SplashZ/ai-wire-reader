@@ -28,6 +28,31 @@
 
 ---
 
+## 界面实拍
+
+### 1. 午盘多时段实战视图
+同一交易日自动按 `1 盘前 / 2 午盘休市 / 3 盘后` 拆分 Tab，顶部醒目呈现 13:00 开盘前结论、高信息差 P0 卡片与红涨绿跌两层式可点击产业链标的芯片（核心直击 + 板块扩散）。
+
+<p align="center">
+  <img src="docs/assets/preview-midday.png" alt="ai-wire-reader 午盘多时段实战截图" width="100%" />
+</p>
+
+### 2. 双休 / 节假日休市前瞻视图
+置顶复市开盘总览、美股 + 港股外盘风向标（支持红涨绿跌 / 绿涨红跌一键切换）与左侧按月折叠归档栏。
+
+<p align="center">
+  <img src="docs/assets/preview-offmarket.png" alt="ai-wire-reader 休市前瞻实拍截图" width="100%" />
+</p>
+
+### 3. 跨日标的催化时间线
+点击任意公司/股票代码芯片（或按 `Ctrl+K` 检索）即可按时间轴回溯该标的在所有历史简报中的催化脉络，一键跳回对应原简报。
+
+<p align="center">
+  <img src="docs/assets/preview-search-timeline.png" alt="ai-wire-reader 跨日标的催化时间线截图" width="100%" />
+</p>
+
+---
+
 ## 核心特性
 
 - **严格只读、零侵入**：默认不写死任何路径，打开即由用户自行选择或输入 `reports/` 目录，绝不污染原始 Markdown 归档。
@@ -119,6 +144,7 @@ ai-wire-reader/
 │   │   ├── MarkdownView.tsx  # react-markdown + remark-gfm 排版渲染器
 │   │   └── badges.ts         # 时段、环节、信息差与多空色标规范
 │   └── App.tsx               # URL 状态同步、SSE 更新胶囊、快捷键与主题管理
+├── docs/assets/              # README 实机界面截图
 ├── .env.example
 ├── LICENSE
 └── package.json
