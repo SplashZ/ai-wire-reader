@@ -78,27 +78,23 @@ Click any company/ticker chip (or press `Ctrl+K`) to inspect every historical ca
 
 ### 2. Two-Step Workflow
 1. **Generate briefings with [`ai-wire`](https://github.com/SplashZ/ai-wire)** (`premarket` / `midday` / `postmarket` / `offmarket`), which automatically archives Markdown briefings into `<your-workspace>/reports/YYYY-MM-DD.md`.
-2. **Launch `ai-wire-reader` and point it to that `reports/` folder**:
-   ```bash
-   npm install
-   npm run dev        # Open http://localhost:5173
-   ```
+2. **One-Click Launch `ai-wire-reader`**:
+   - **Windows**: Double-click `start.bat` (or run `.\start.bat` in terminal)
+   - **macOS / Linux**: Run `./start.sh`
+   - Automatically installs dependencies & builds on first launch, picks a free port if `5173` is busy, exposes local + LAN URLs, and opens your browser automatically.
+   - Optional flags: `--dir /path/to/reports`, `--port 5180`, `--rebuild`, `--no-open`.
+
    No default directory is hardcoded — on first launch, click **"Select Local Folder"** or paste the path to your `ai-wire` `reports/` directory (or the `ai-wire` root folder containing `reports/`). Your chosen path is saved locally in `.reader-config.json` (gitignored) and watched in real time as `ai-wire` appends new sessions.
 
-### 3. Access from Phone / Tablet on Local Wi-Fi
+### 3. Developer & Static Deployment Commands
 ```bash
-npm run dev:lan
-```
-Open the printed `Network: http://192.168.x.x:5173/` URL on your phone.
+# Development mode with Vite HMR (local or LAN mobile access)
+npm install
+npm run dev        # http://localhost:5173
+npm run dev:lan    # Exposes http://192.168.x.x:5173 for phone/tablet on Wi-Fi
 
-### 4. Production Server or Static Deployment
-```bash
-# Local production server (serves dist/ + live file watcher)
-npm run build
-npm run start
-
-# Optional: override reports directory via CLI flag
-npm run start -- --dir /path/to/ai-wire/reports
+# Manual production build & run
+npm run build && npm run start -- --open
 
 # Static export (bundles reports/*.md into dist/ for Vercel / Cloudflare Pages / GitHub Pages)
 npm run build:static
@@ -150,6 +146,8 @@ ai-wire-reader/
 │   │   ├── MarkdownView.tsx  # Styled react-markdown + remark-gfm renderer
 │   │   └── badges.ts         # Consistent mode, segment, info-gap & sentiment styles
 │   └── App.tsx               # URL state sync, SSE live toast, keyboard shortcuts & theme state
+├── start.bat                 # Windows one-click launcher (auto-install, build & open browser)
+├── start.sh                  # macOS / Linux one-click launcher
 ├── docs/assets/              # Real UI screenshots for README
 ├── .env.example
 ├── LICENSE

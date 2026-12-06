@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolvePort, resolveReportsDir } from './env.ts';
 import { createApiMiddleware } from './httpHandler.ts';
@@ -11,7 +12,34 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
 const distDir = path.join(projectRoot, 'dist');
 const reportsDir = resolveReportsDir(projectRoot);
-const port = resolvePort(projectRoot);
+
+function resolveCliPort(fallback: number, argv: string[] = process.argv): number {
+  const idx = argv.findIndex((a) => a === '--port' || a.startsWith('--port='));
+  if (idx >= 0) {
+    const token = argv[idx];
+    const raw = token.includes('=') ? token.slice(token.indexOf('=') + 1) : argv[idx + 1];
+    const num = Number(raw);
+    if (Number.isInteger(num) && num > 0 && num < 65536) return num;
+  }
+  return fallback;
+}
+
+function openBrowser(url: string): void {
+  try {
+    if (process.platform === 'win32') {
+      spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+    } else if (process.platform === 'darwin') {
+      spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+    }
+  } catch {
+    // non-fatal if browser open fails in headless env
+  }
+}
+
+const initialPort = resolveCliPort(resolvePort(projectRoot));
+const shouldOpen = process.argv.includes('--open') && !process.argv.includes('--no-open');
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -48,19 +76,42 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(port, '0.0.0.0', () => {
+let currentPort = initialPort;
+const maxAttempts = 20;
+let attempts = 0;
+
+server.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EADDRINUSE' && attempts < maxAttempts) {
+    attempts += 1;
+    currentPort += 1;
+    server.listen(currentPort, '0.0.0.0');
+    return;
+  }
+  console.error(`[ai-wire-reader] Failed to start server: ${err.message}`);
+  store.close();
+  process.exit(1);
+});
+
+server.on('listening', () => {
+  const localUrl = `http://localhost:${currentPort}/`;
   console.log(`\n  ai-wire-reader running (read-only):`);
-  console.log(`  ➜ Local:   http://localhost:${port}/`);
+  console.log(`  -> Local:   ${localUrl}`);
   const nets = os.networkInterfaces();
   for (const list of Object.values(nets)) {
     for (const addr of list || []) {
       if (addr.family === 'IPv4' && !addr.internal) {
-        console.log(`  ➜ Network: http://${addr.address}:${port}/`);
+        console.log(`  -> Network: http://${addr.address}:${currentPort}/`);
       }
     }
   }
-  console.log(`  ➜ Reports: ${reportsDir || '(unconfigured — select in UI)'}\n`);
+  console.log(`  -> Reports: ${reportsDir || '(unconfigured - select in UI)'}`);
+  console.log(`  -> Press Ctrl+C to stop.\n`);
+  if (shouldOpen) {
+    openBrowser(localUrl);
+  }
 });
+
+server.listen(currentPort, '0.0.0.0');
 
 process.on('SIGINT', () => {
   store.close();

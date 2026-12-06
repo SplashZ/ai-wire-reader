@@ -78,27 +78,23 @@
 
 ### 2. 两步联动使用
 1. **在 [`ai-wire`](https://github.com/SplashZ/ai-wire) 中生成简报**：日常发一句 `盘前` / `午盘` / `盘后` / `休市`，简报会自动归档到 `<你的工作区>/reports/YYYY-MM-DD.md`。
-2. **启动 `ai-wire-reader` 并加载该 `reports/` 目录**：
-   ```bash
-   npm install
-   npm run dev        # 浏览器访问 http://localhost:5173
-   ```
+2. **一键启动 `ai-wire-reader`**：
+   - **Windows**：直接双击根目录的 **`start.bat`**（或在终端运行 `.\start.bat`）
+   - **macOS / Linux**：终端运行 **`./start.sh`**
+   - 首次启动自动安装依赖并构建，端口被占用时自动顺延，同时输出本机与局域网手机访问地址，并在服务就绪后自动打开浏览器。
+   - 支持可选参数：`--dir D:\path\to\reports`、`--port 5180`、`--rebuild`、`--no-open`。
+
    首次打开页面不会预填硬编码路径，直接点击「选择本地文件夹…」浏览选中，或粘贴你的 `ai-wire` `reports/` 路径（也可直接选 `ai-wire` 根目录，自动识别子目录）。选定路径会自动记住在本地 `.reader-config.json`（已被 `.gitignore` 忽略），后续 `ai-wire` 每次写入新简报都会自动热刷新展示。
 
-### 3. 手机 / 平板局域网阅读
+### 3. 开发模式与静态导出部署
 ```bash
-npm run dev:lan
-```
-在同一 Wi-Fi 下用手机打开终端打印的 `Network: http://192.168.x.x:5173/` 地址即可。
+# 开发态热更新（本机或局域网手机阅读）
+npm install
+npm run dev        # http://localhost:5173
+npm run dev:lan    # 暴露 http://192.168.x.x:5173 供同一 Wi-Fi 下手机/平板访问
 
-### 4. 生产运行或静态导出部署
-```bash
-# 本地生产模式（托管 dist/ 并保持本地文件实时监听）
-npm run build
-npm run start
-
-# 可选：通过命令行显式指定 reports 目录
-npm run start -- --dir D:\path\to\ai-wire\reports
+# 手动构建与启动生产服务
+npm run build && npm run start -- --open
 
 # 静态导出（将当前 reports/*.md 打包进 dist/，可直接推到 Vercel / Cloudflare Pages / GitHub Pages）
 npm run build:static
@@ -150,6 +146,8 @@ ai-wire-reader/
 │   │   ├── MarkdownView.tsx  # react-markdown + remark-gfm 排版渲染器
 │   │   └── badges.ts         # 时段、环节、信息差与多空色标规范
 │   └── App.tsx               # URL 状态同步、SSE 更新胶囊、快捷键与主题管理
+├── start.bat                 # Windows 双击一键启动脚本（自动安装、构建并打开浏览器）
+├── start.sh                  # macOS / Linux 一键启动脚本
 ├── docs/assets/              # README 实机界面截图
 ├── .env.example
 ├── LICENSE
