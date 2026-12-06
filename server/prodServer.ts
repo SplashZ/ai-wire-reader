@@ -113,8 +113,16 @@ server.on('listening', () => {
 
 server.listen(currentPort, '0.0.0.0');
 
-process.on('SIGINT', () => {
+let shuttingDown = false;
+function shutdown(): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
   store.close();
   server.closeAllConnections();
   server.close(() => process.exit(0));
-});
+  setTimeout(() => process.exit(0), 1500).unref();
+}
+
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const) {
+  process.on(sig, shutdown);
+}
