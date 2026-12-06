@@ -59,7 +59,7 @@ server.listen(port, '0.0.0.0', () => {
       }
     }
   }
-  console.log(`  ➜ Reports: ${reportsDir}\n`);
+  console.log(`  ➜ Reports: ${reportsDir || '(unconfigured — select in UI)'}\n`);
 });
 
 process.on('SIGINT', () => {

@@ -48,7 +48,7 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
   const [recentDirs, setRecentDirs] = useState<string[]>(() => loadRecentDirs());
 
   useEffect(() => {
-    if (currentDir) setInputPath(currentDir);
+    setInputPath(currentDir);
   }, [currentDir]);
 
   const applyDirectory = async (targetPath: string) => {
@@ -150,23 +150,25 @@ export const DirPickerPanel: React.FC<DirPickerPanelProps> = ({
       {/* Current directory status */}
       {!compact && (
         <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 px-3.5 py-2.5 text-xs text-slate-500 dark:text-slate-400 space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold text-slate-600 dark:text-slate-300">当前监听路径：</span>
-            <code className="font-mono text-[11.5px] text-sky-700 dark:text-sky-300 break-all">
-              {currentDir || '未设置'}
-            </code>
-            <span
-              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                dirExists
-                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
-              }`}
-            >
-              {dirExists ? '目录存在 · 暂无 .md 简报' : '目录尚未创建'}
-            </span>
-          </div>
+          {currentDir ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-slate-600 dark:text-slate-300">当前监听路径：</span>
+              <code className="font-mono text-[11.5px] text-sky-700 dark:text-sky-300 break-all">
+                {currentDir}
+              </code>
+              <span
+                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                  dirExists
+                    ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                {dirExists ? '目录存在 · 暂无 .md 简报' : '目录尚未创建'}
+              </span>
+            </div>
+          ) : null}
           <p className="text-[11.5px] text-slate-400 dark:text-slate-500">
-            提示：可直接选择 <code className="font-mono">reports/</code> 目录，或选择包含 <code className="font-mono">reports/</code> 的 <code className="font-mono">ai-wire</code> 项目根目录（将自动识别子目录并记住路径，严格只读绝不修改原文件）。
+            提示：可直接选择或输入 <code className="font-mono">reports/</code> 目录（或包含 <code className="font-mono">reports/</code> 的项目根目录），加载后将自动记住并开启只读实时监听。
           </p>
         </div>
       )}

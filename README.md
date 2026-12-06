@@ -13,20 +13,15 @@ Read-only, zero-intrusion trading intelligence reader & cross-day search hub for
 
 ## Quick Start
 
-1. Configure `REPORTS_DIR` in `.env` (defaults to `D:\Workspace\ai-wire\reports`):
-   ```env
-   REPORTS_DIR=D:\Workspace\ai-wire\reports
-   PORT=5173
-   ```
-2. Install & start:
+1. Install & start (no default directory is hardcoded — choose or paste your `reports/` path directly in the UI):
    ```bash
    npm install
    npm run dev        # local: http://localhost:5173
    npm run dev:lan    # LAN access for phone/tablet
    ```
-3. Production or Static Export:
+2. Production or Static Export:
    ```bash
    npm run build && npm run start   # local production server
    npm run build:static             # bundle reports/*.md into static dist/ for Vercel/CF Pages
    ```
-   Or override directory via CLI: `npm run start -- --dir D:\path\to\reports`.
+   Optional: pre-configure a path via `.env` (`REPORTS_DIR=...`) or CLI (`npm run start -- --dir D:\path\to\reports`).

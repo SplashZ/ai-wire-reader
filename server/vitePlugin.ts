@@ -18,7 +18,11 @@ export function aiWireReportsPlugin(projectRoot: string): Plugin {
         store = null;
       });
       // Friendly startup hint
-      console.log(`\n  [ai-wire-reader] Watching reports directory: ${reportsDir}`);
+      console.log(
+        reportsDir
+          ? `\n  [ai-wire-reader] Watching reports directory: ${reportsDir}`
+          : '\n  [ai-wire-reader] No default reports directory set — pick or enter a path in the UI.',
+      );
     },
   };
 }

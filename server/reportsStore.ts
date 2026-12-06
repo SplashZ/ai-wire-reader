@@ -39,17 +39,17 @@ export class ReportsStore extends EventEmitter {
 
   constructor(reportsDir: string) {
     super();
-    this.reportsDir = path.resolve(reportsDir);
+    this.reportsDir = reportsDir.trim() ? path.resolve(reportsDir) : '';
     this.fullScan();
   }
 
   public setReportsDir(nextDir: string): void {
-    const resolved = path.resolve(nextDir);
+    const resolved = nextDir.trim() ? path.resolve(nextDir) : '';
     this.stopWatchers();
     this.cache.clear();
     this.reportsDir = resolved;
     this.fullScan();
-    if (!this.closed) {
+    if (!this.closed && this.reportsDir) {
       this.startWatching();
     }
     this.emit('delta', {
@@ -72,7 +72,7 @@ export class ReportsStore extends EventEmitter {
   }
 
   public startWatching(): void {
-    if (this.closed) return;
+    if (this.closed || !this.reportsDir) return;
     if (fs.existsSync(this.reportsDir)) {
       this.attachDirWatcher();
     } else {
@@ -169,7 +169,7 @@ export class ReportsStore extends EventEmitter {
 
   public fullScan(): void {
     this.lastScanAt = new Date().toISOString();
-    if (!fs.existsSync(this.reportsDir)) {
+    if (!this.reportsDir || !fs.existsSync(this.reportsDir)) {
       this.cache.clear();
       return;
     }
@@ -262,7 +262,7 @@ export class ReportsStore extends EventEmitter {
     return {
       meta: {
         reportsDir: this.reportsDir,
-        dirExists: fs.existsSync(this.reportsDir),
+        dirExists: Boolean(this.reportsDir && fs.existsSync(this.reportsDir)),
         isStaticMode: false,
         totalReports: reports.length,
         lastScanAt: this.lastScanAt,

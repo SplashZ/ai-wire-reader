@@ -51,23 +51,29 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       }));
     };
 
-    const statusBadge = {
-      live: {
-        dot: 'bg-emerald-500 animate-pulse',
-        text: '实时监听 reports/',
-        cls: 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/25',
-      },
-      connecting: {
-        dot: 'bg-amber-500',
-        text: '连接监听中…',
-        cls: 'text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/25',
-      },
-      static: {
-        dot: 'bg-sky-500',
-        text: '静态归档模式',
-        cls: 'text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/25',
-      },
-    }[sseStatus];
+    const statusBadge = !reportsDir && sseStatus !== 'static'
+      ? {
+          dot: 'bg-slate-400',
+          text: '未加载 reports 目录',
+          cls: 'text-slate-600 dark:text-slate-400 bg-slate-100/80 dark:bg-slate-900 border-slate-200 dark:border-slate-800',
+        }
+      : {
+          live: {
+            dot: 'bg-emerald-500 animate-pulse',
+            text: '实时监听 reports/',
+            cls: 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/25',
+          },
+          connecting: {
+            dot: 'bg-amber-500',
+            text: '连接监听中…',
+            cls: 'text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/25',
+          },
+          static: {
+            dot: 'bg-sky-500',
+            text: '静态归档模式',
+            cls: 'text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/25',
+          },
+        }[sseStatus];
 
     const body = (
       <div className="flex flex-col h-full bg-white dark:bg-[#0a101e] border-r border-slate-200/90 dark:border-slate-800/90">

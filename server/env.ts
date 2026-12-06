@@ -70,8 +70,8 @@ export function resolveReportsDir(projectRoot: string, argv: string[] = process.
   if (dot.REPORTS_DIR) {
     return path.resolve(projectRoot, dot.REPORTS_DIR);
   }
-  // 5. Default sibling ai-wire/reports
-  return path.resolve(projectRoot, '../ai-wire/reports');
+  // 5. Empty by default — let the user choose/enter a directory in the UI
+  return '';
 }
 
 export function resolvePort(projectRoot: string): number {
