@@ -34,7 +34,7 @@ export const SessionView: React.FC<SessionViewProps> = React.memo(
             <span
               className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border ${modeMeta.badgeClass}`}
             >
-              {modeMeta.label}
+              {session.modeLabel || modeMeta.label}
             </span>
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50 tracking-tight">
               {session.heading}
@@ -96,7 +96,7 @@ export const SessionView: React.FC<SessionViewProps> = React.memo(
                 );
               }
               if (b.kind === 'verdict') {
-                const hasHigh = /【有】|HIGH-GAP/i.test(b.bodyMarkdown);
+                const hasHigh = /【有】|重磅|HIGH-GAP/i.test(b.bodyMarkdown);
                 return (
                   <div
                     key={idx}
@@ -137,18 +137,24 @@ export const SessionView: React.FC<SessionViewProps> = React.memo(
             {/* Level 1b: Market Pulse Strip */}
             <MarketPulseStrip
               groups={session.marketPulseGroups}
+              notes={session.marketPulseNotes}
               colorScheme={colorScheme}
               onTickerClick={onEntityClick}
             />
 
             {/* Level 2: P0 Catalysts */}
-            {(session.p0Items.length > 0 || session.p0EmptyNote) && (
+            {(session.p0Items.length > 0 || session.p0EmptyNote || session.p0IntroMarkdown) && (
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     🔥 P0 重大突发 / 辟谣与多源实锤 ({session.p0Items.length})
                   </h3>
                 </div>
+                {session.p0IntroMarkdown && (
+                  <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/50 px-4 py-3">
+                    <MarkdownView content={session.p0IntroMarkdown} className="!text-[13px] [&>ul]:!my-0" />
+                  </div>
+                )}
                 {session.p0Items.length > 0 ? (
                   <div className="space-y-3">
                     {session.p0Items.map((p0) => (
@@ -166,7 +172,7 @@ export const SessionView: React.FC<SessionViewProps> = React.memo(
               </section>
             )}
 
-            {/* Level 3: Compact P1 Watchlist */}
+            {/* Level 3: Compact P1 Watchlist (clean single rendering, zero duplicate chips) */}
             {session.p1Items.length > 0 && (
               <section className="rounded-xl border border-slate-200/90 dark:border-slate-800/90 bg-white/95 dark:bg-[#0d1526]/95 overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/50">
@@ -187,20 +193,6 @@ export const SessionView: React.FC<SessionViewProps> = React.memo(
                       </span>
                       <div className="flex-1 text-[13px] text-slate-700 dark:text-slate-200 leading-relaxed">
                         <MarkdownView content={p1.text} className="!text-[13px] [&>p]:!my-0" />
-                        {p1.entities.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1.5">
-                            {p1.entities.map((ent, ei) => (
-                              <button
-                                key={ei}
-                                type="button"
-                                onClick={() => onEntityClick(ent.query)}
-                                className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-300 border border-slate-200/80 dark:border-slate-700 cursor-pointer"
-                              >
-                                {ent.label}
-                              </button>
-                            ))}
-                          </div>
-                        )}
                       </div>
                     </div>
                   ))}
@@ -235,12 +227,10 @@ export const SessionView: React.FC<SessionViewProps> = React.memo(
 
             {/* Muted Telemetry Footer */}
             {session.telemetryLines.length > 0 && (
-              <footer className="rounded-lg border border-slate-200/70 dark:border-slate-800/70 bg-slate-100/70 dark:bg-slate-900/60 px-3.5 py-2.5 flex items-start gap-2 text-[11.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                <Activity className="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-400" />
-                <div className="space-y-1">
-                  {session.telemetryLines.map((line, i) => (
-                    <div key={i}>{line.replace(/`/g, '')}</div>
-                  ))}
+              <footer className="rounded-lg border border-slate-200/70 dark:border-slate-800/70 bg-slate-100/70 dark:bg-slate-900/60 px-3.5 py-2.5 flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <Activity className="w-3.5 h-3.5 shrink-0 mt-1 text-slate-400" />
+                <div className="flex-1">
+                  <MarkdownView content={session.telemetryLines.join('\n\n')} className="!text-xs [&>p]:!my-0.5 tabular-nums" />
                 </div>
               </footer>
             )}

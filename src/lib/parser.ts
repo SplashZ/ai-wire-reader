@@ -17,7 +17,8 @@ import type {
 export function detectSessionMode(heading: string): { mode: SessionMode; label: string } {
   const h = heading;
   if (/午盘|午休|midday/i.test(h)) {
-    return { mode: 'midday', label: '午盘休市' };
+    const label = /复查/.test(h) ? '午盘复查' : '午盘休市';
+    return { mode: 'midday', label };
   }
   if (/休市|周末|长假|复市|offmarket/i.test(h)) {
     return { mode: 'offmarket', label: '休市前瞻' };
@@ -42,7 +43,7 @@ export function detectGapLevel(text: string): { level: GapLevel; label: string }
   if (/🟡|部分扩散|partial/i.test(text)) {
     return { level: 'partial', label: '部分扩散' };
   }
-  if (/🟢|已充分发酵|priced\s*in/i.test(text)) {
+  if (/🟢|已充分发酵|已落地国内|晚间已发酵|复市必看|priced\s*in/i.test(text)) {
     return { level: 'priced_in', label: '已充分发酵' };
   }
   return { level: 'unknown', label: '' };
@@ -57,13 +58,13 @@ export function detectSegments(text: string): { segments: AiSegment[]; labels: s
       labels.push(l);
     }
   };
-  if (/上游|算力|芯片|半导体|代工|光模块|设备|HBM|CoWoS|出口管制|upstream/i.test(text)) {
+  if (/上游|算力|芯片|半导体|代工|光模块|光互联|设备|存储|电力|HBM|CoWoS|出口管制|upstream/i.test(text)) {
     push('upstream', '上游算力');
   }
-  if (/中游|大模型|基础模型|推理模型|开源模型|LLM|midstream/i.test(text)) {
+  if (/中游|大模型|基础模型|推理模型|开源模型|国模|LLM|midstream/i.test(text)) {
     push('midstream', '中游模型');
   }
-  if (/下游|AI应用|应用|端侧|眼镜|机器人|具身|Agent|智能体|编程|SaaS|自动驾驶|downstream/i.test(text)) {
+  if (/下游|AI应用|应用|端侧|眼镜|机器人|具身|智驾|网安|网络安全|抗量子|Agent|智能体|编程|SaaS|自动驾驶|downstream/i.test(text)) {
     push('downstream', '下游应用');
   }
   if (segs.length === 0) {
@@ -74,10 +75,10 @@ export function detectSegments(text: string): { segments: AiSegment[]; labels: s
 
 export function detectReversal(text: string): { isReversal: boolean; tag?: string } {
   if (/⚠️|辟谣|否认|澄清|官方回应|反转|denies|rebut|reversal/i.test(text)) {
-    return { isReversal: true, tag: '辟谣 / 官方回应' };
+    return { isReversal: true, tag: '辟谣 / 澄清' };
   }
-  if (/🔄|多源实锤|二次实锤|corroborat/i.test(text)) {
-    return { isReversal: true, tag: '多源实锤' };
+  if (/🔄|多源实锤|二次实锤|官方联合声明|corroborat/i.test(text)) {
+    return { isReversal: true, tag: '多源实锤 / 升级' };
   }
   return { isReversal: false };
 }
@@ -90,17 +91,36 @@ function cleanInlineMd(s: string): string {
     .trim();
 }
 
+function extractLeadingBracketTags(head: string): { tagsText: string; cleanTitle: string } {
+  // Remove leading number like "1. " or "2) "
+  let rest = head.replace(/^\d+[.)、]\s*/, '').trim();
+  const collected: string[] = [];
+
+  // Pull off consecutive [...] tags (allowing optional backticks around brackets)
+  while (true) {
+    const m = rest.match(/^`?\[([^\]]+)\]`?\s*/);
+    if (!m) break;
+    collected.push(m[1]);
+    rest = rest.slice(m[0].length).trim();
+  }
+
+  return {
+    tagsText: collected.join(' '),
+    cleanTitle: rest || head,
+  };
+}
+
 export function extractEntitiesFromMapping(
   text: string,
   defaultSentiment: 'positive' | 'negative' | 'neutral' = 'neutral',
 ): EntityChip[] {
   if (!text) return [];
   const chips: EntityChip[] = [];
-  const seen = new Set<string>();
+  const seenQuery = new Set<string>();
 
-  // Split by directional markers like 利好 / 承压 / 利空 / 中性
   const segments: Array<{ sentiment: 'positive' | 'negative' | 'neutral'; body: string }> = [];
-  const dirRegex = /(利好|受益|积极|偏多|承压|利空|偏空|风险|中性|分化|Positive|Headwind)[：: ]*/gi;
+  const dirRegex =
+    /(强利好|直接利好|利好|受益|积极|偏多|催化|主动去依赖|重度承压|直接承压|短期承压|早盘承压|情绪承压|监管\/制裁承压|承压|利空|偏空|受损方|中性|分化|Positive|Headwind)[：: ]*/gi;
   let lastIndex = 0;
   let currentSentiment: 'positive' | 'negative' | 'neutral' = defaultSentiment;
   let m: RegExpExecArray | null;
@@ -110,8 +130,8 @@ export function extractEntitiesFromMapping(
       segments.push({ sentiment: currentSentiment, body: text.slice(lastIndex, m.index) });
     }
     const kw = m[1].toLowerCase();
-    if (/利好|受益|积极|偏多|positive/.test(kw)) currentSentiment = 'positive';
-    else if (/承压|利空|偏空|风险|headwind/.test(kw)) currentSentiment = 'negative';
+    if (/利好|受益|积极|偏多|催化|positive/.test(kw)) currentSentiment = 'positive';
+    else if (/承压|利空|偏空|受损|headwind/.test(kw)) currentSentiment = 'negative';
     else currentSentiment = 'neutral';
     lastIndex = dirRegex.lastIndex;
   }
@@ -119,55 +139,56 @@ export function extractEntitiesFromMapping(
     segments.push({ sentiment: currentSentiment, body: text.slice(lastIndex) });
   }
 
+  const pushChip = (label: string, query: string, code: string | undefined, sentiment: 'positive' | 'negative' | 'neutral', unlisted: boolean) => {
+    const q = query.trim();
+    if (!q || q.length < 2) return;
+    const key = q.toLowerCase();
+    if (seenQuery.has(key)) return;
+    seenQuery.add(key);
+    chips.push({ label, query: q, code, sentiment, unlisted });
+  };
+
   for (const seg of segments) {
-    const cleaned = seg.body
-      .replace(/^[\s\-—–|｜;；，,、:：]+/, '')
-      .replace(/[\s;；|｜。.]+$/, '');
-    if (!cleaned) continue;
-
-    // Prefer splitting by Chinese/English delimiters while keeping parenthetical codes attached
-    const rawParts = cleaned.split(/[、，,;；|｜]+/).map((p) => p.trim()).filter(Boolean);
-    for (const rawPart of rawParts) {
-      const part = cleanInlineMd(rawPart).replace(/^(相关|代表标的|包括|如|等)[：: ]*/, '').trim();
-      if (!part || part.length < 2 || part.length > 52) continue;
-      // Skip purely descriptive prose fragments without tickers or concise entity look
-      const codeMatch = part.match(/\b(\d{6}(?:\.[A-Z]{2})?|\d{4,5}\.HK|[A-Z]{2,5})\b/);
-      const hasArrow = /→|->/.test(part);
-      const isUnlisted = /未上市|生态/.test(part);
-      if (!codeMatch && !hasArrow && !isUnlisted && part.length > 22) continue;
-
-      let query = part;
-      if (hasArrow) {
-        const right = part.split(/→|->/).pop()?.trim() || part;
-        query = right.replace(/\b(\d{6}(?:\.[A-Z]{2})?|\d{4,5}\.HK)\b/g, '').replace(/[()（）]/g, '').trim() || right;
-      } else {
-        query = part
-          .replace(/\b(\d{6}(?:\.[A-Z]{2})?|\d{4,5}\.HK)\b/g, '')
-          .replace(/[（(][^）)]*[）)]/g, '')
-          .trim();
+    const body = seg.body;
+    // Pattern 1: Explicit backtick entities like `摩尔线程（688795，MTT S5000）` or `英伟达（NVDA）`
+    const backtickRe = /`([^`]{2,48})`/g;
+    let bm: RegExpExecArray | null;
+    while ((bm = backtickRe.exec(body)) !== null) {
+      const inner = bm[1].trim();
+      // Skip bare ticker codes that will be caught together with company name in Pattern 2
+      if (/^(?:\d{6}(?:\.[A-Z]{2})?|\d{4,5}\.HK|[A-Z]{2,5})(?:\s*\/\s*(?:\d{6}|\d{4,5}\.HK|[A-Z]{2,5}))?$/.test(inner)) {
+        continue;
       }
-      if (!query && codeMatch) query = codeMatch[1];
-      if (!query) continue;
+      if (/^[+-]?\d+(\.\d+)?%$/.test(inner)) continue;
+      const codeMatch = inner.match(/\b(\d{6}(?:\.[A-Z]{2})?|\d{4,5}\.HK|\d{4,6}\.[A-Z]{1,2}|[A-Z]{2,5})\b/);
+      const isUnlisted = /未上市/.test(inner);
+      const namePart = inner
+        .replace(/[（(][^）)]*[）)]/g, '')
+        .replace(/\b(\d{6}(?:\.[A-Z]{2})?|\d{4,5}\.HK|[A-Z]{2,5})\b/g, '')
+        .replace(/.*(?:→|->)/, '')
+        .trim();
+      const query = namePart || (codeMatch ? codeMatch[1] : inner);
+      const shortLabel = codeMatch && namePart ? `${namePart} ${codeMatch[1]}` : namePart || inner;
+      pushChip(shortLabel, query, codeMatch ? codeMatch[1] : undefined, seg.sentiment, isUnlisted);
+    }
 
-      const dedupeKey = `${part.toLowerCase()}|${seg.sentiment}`;
-      if (seen.has(dedupeKey)) continue;
-      seen.add(dedupeKey);
-
-      chips.push({
-        label: part,
-        query,
-        code: codeMatch ? codeMatch[1] : undefined,
-        sentiment: seg.sentiment,
-        unlisted: isUnlisted,
-      });
+    // Pattern 2: Name followed by ticker code in parentheses or backticks, e.g. 寒武纪 `688256` or 博通（AVGO） or 中芯国际 `688981 / 0981.HK`
+    const nameCodeRe = /([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9·]{1,12})\s*(?:[`（(]\s*(\d{6}(?:\.[A-Z]{2})?|\d{4,5}\.HK|\d{4,6}\.[A-Z]{1,2}|[A-Z]{2,5})(?:[^`）)]*)?[`）)])/g;
+    let nm: RegExpExecArray | null;
+    while ((nm = nameCodeRe.exec(body)) !== null) {
+      const name = nm[1].replace(/^(?:如|包括|关注|以及|及|和|与|含|系|等)/, '').trim();
+      const code = nm[2];
+      if (!name || /^(?:未上市|同比|环比|占比|预计|约|超|达)$/.test(name)) continue;
+      pushChip(`${name} ${code}`, name, code, seg.sentiment, false);
     }
   }
-  return chips;
+
+  return chips.slice(0, 14);
 }
 
 function parseMarketPulseLine(line: string): MarketPulseGroup | null {
   const trimmed = line.replace(/^[-*•]\s*/, '').trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.startsWith('>')) return null;
 
   let group = '外盘风向标';
   let body = trimmed;
@@ -178,30 +199,67 @@ function parseMarketPulseLine(line: string): MarketPulseGroup | null {
   }
 
   const tickers: MarketTicker[] = [];
-  const parts = body.split(/[｜|、，,;；]+/).map((s) => s.trim()).filter(Boolean);
+  const parts = body.split(/[｜|]+/).map((s) => s.trim()).filter(Boolean);
+
   for (const raw of parts) {
     const p = cleanInlineMd(raw);
+
+    // Handle grouped HK closed summary like: 港股双休休市（3033.HK 3.38 / 0981.HK 50.85 / 0700.HK 334.40 / 9988.HK 83.75，0 交易日）
+    if (/休市/.test(p) && p.includes('/')) {
+      const innerMatch = p.match(/[（(]([^）)]+)[）)]/);
+      if (innerMatch) {
+        const subItems = innerMatch[1].split('/').map((s) => s.trim());
+        for (const sub of subItems) {
+          const sm = sub.match(/([A-Z0-9]{2,6}\.HK|[A-Z]{2,5})\s*([\d.]+)?/);
+          if (sm) {
+            tickers.push({
+              label: sm[1],
+              symbol: sm[1],
+              price: sm[2] || undefined,
+              changePct: '休市',
+              changeNum: null,
+              detail: '0交易日',
+              closed: true,
+            });
+          }
+        }
+        continue;
+      }
+    }
+
     const pctMatch = p.match(/([+-]?\d+(?:\.\d+)?%)/);
     const closedMatch = /休市/.test(p);
     if (!pctMatch && !closedMatch) continue;
 
     const symMatch = p.match(/\b([A-Z]{2,5}|\d{4}\.HK)\b/);
     let label = p;
+    let price: string | undefined;
     let detail = '';
+
     if (pctMatch) {
       const idx = p.indexOf(pctMatch[1]);
-      label = p.slice(0, idx).trim();
-      detail = p.slice(idx + pctMatch[1].length).replace(/^[（(\s]+|[）)\s]+$/g, '').trim();
+      let before = p.slice(0, idx).replace(/[（(\s]+$/, '').trim();
+      const after = p.slice(idx + pctMatch[1].length).replace(/^[）)\s，,]+|[）)\s]+$/g, '').trim();
+
+      // Check trailing numeric price in `before`, e.g. "NVDA 138.81"
+      const priceMatch = before.match(/^(.+?)\s+(\d+(?:\.\d+)?)$/);
+      if (priceMatch) {
+        before = priceMatch[1].trim();
+        price = priceMatch[2];
+      }
+      label = before || (symMatch ? symMatch[1] : p);
+      detail = after;
     } else {
-      label = p.replace(/休市.*$/, '').trim();
+      label = p.replace(/休市.*$/, '').trim() || (symMatch ? symMatch[1] : p);
       detail = '0交易日';
     }
-    label = label.replace(/[（(][^）)]*[）)]$/, (m) => m).trim() || (symMatch ? symMatch[1] : p);
+
     const changePct = pctMatch ? pctMatch[1] : '休市';
     const changeNum = pctMatch ? Number.parseFloat(pctMatch[1].replace('%', '')) : null;
     tickers.push({
       label,
       symbol: symMatch ? symMatch[1] : undefined,
+      price,
       changePct,
       changeNum: Number.isNaN(changeNum ?? NaN) ? null : changeNum,
       detail: detail || undefined,
@@ -213,107 +271,203 @@ function parseMarketPulseLine(line: string): MarketPulseGroup | null {
   return { group, rawLine: trimmed, tickers };
 }
 
-function parseP0Block(blockLines: string[], idPrefix: string): P0Item[] {
-  const items: P0Item[] = [];
-  // Group lines into individual P0 entries (either top-level bullets `- **[` or subheadings `####` / numbered `1. **`)
+function cleanSourceBullet(rawLine: string): string {
+  return rawLine.replace(/^[-*•]\s*/, '').trim();
+}
+
+const KNOWN_FIELD_RE =
+  /^(?:[-*•]\s*)?(?:\*\*)?(?:一手来源|来源与时间|Source|核心事实|Core\s*Facts|国内信息差|国内发酵|Domestic\s*Wire|产业链多空映射|Supply-Chain|核心直击|Direct\s*Hits|板块扩散|Sector\s*Ripple|强利好|直接利好|利好|短期承压|早盘承压|直接承压|承压|催化|主题催化|中期关注|分化\/承压)/i;
+
+function parseP0Block(
+  blockLines: string[],
+  idPrefix: string,
+): { introMarkdown?: string; items: P0Item[] } {
+  const cleanedLines = blockLines.filter((l) => !/^-{3,}\s*$/.test(l.trim()));
+  const hasH4Entries = cleanedLines.some((l) => /^####\s+/.test(l.trim()));
+
+  const introLines: string[] = [];
   const groups: string[][] = [];
   let current: string[] = [];
 
-  for (const line of blockLines) {
-    const isNewEntry =
-      /^(?:[-*]\s+\*\*|\d+\.\s+\*\*|####\s+)/.test(line) &&
-      !/^\s{2,}[-*]/.test(line);
+  for (const line of cleanedLines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (current.length > 0) current.push(line);
+      else if (introLines.length > 0) introLines.push(line);
+      continue;
+    }
+
+    let isNewEntry = false;
+    if (hasH4Entries) {
+      isNewEntry = /^####\s+/.test(trimmed);
+    } else {
+      // Without #### headings, match bullet/numbered P0 titles while NEVER splitting on known field names
+      const looksLikeEntryHead =
+        (/^(?:[-*]\s+\*\*|\s*\d+\.\s+\*\*)/.test(line) &&
+          /\[|🔴|🟠|🟡|🟢|⚠️|🔄/.test(trimmed)) ||
+        /^\s*\d+\.\s+\*\*/.test(line);
+      isNewEntry = looksLikeEntryHead && !KNOWN_FIELD_RE.test(trimmed);
+    }
+
     if (isNewEntry) {
       if (current.length > 0) groups.push(current);
       current = [line];
     } else if (current.length > 0) {
       current.push(line);
-    } else if (line.trim()) {
-      current = [line];
+    } else {
+      introLines.push(line);
     }
   }
   if (current.length > 0) groups.push(current);
+
+  const items: P0Item[] = [];
 
   groups.forEach((lines, idx) => {
     const rawMarkdown = lines.join('\n').trim();
     if (!rawMarkdown) return;
 
     const headRaw = lines[0]
-      .replace(/^(?:[-*]\s+|\d+\.\s+|#{3,5}\s+)/, '')
+      .trim()
+      .replace(/^(?:####\s+|[-*]\s+|\d+\.\s+)/, '')
       .trim();
     const headClean = cleanInlineMd(headRaw);
+    const { tagsText, cleanTitle } = extractLeadingBracketTags(headClean);
 
-    const gap = detectGapLevel(headClean + ' ' + rawMarkdown.slice(0, 260));
-    const segs = detectSegments(headClean);
-    const rev = detectReversal(headClean);
+    // Prioritize tags inside the heading brackets so body mentions don't misclassify segment/gap
+    const rev = detectReversal(tagsText || headClean);
+    let gap = detectGapLevel(tagsText || headClean);
+    const segs = detectSegments(tagsText || headClean);
 
-    // Strip leading bracket tags like [🔴 高信息差] [上游算力] from display title
-    let title = headClean
-      .replace(/^(?:\[[^\]]+\]\s*)+/, '')
-      .replace(/^(?:🔴|🟠|🟡|🟢|⚠️|🔄)\s*(?:高信息差|仍有信息差|假期已热议[^｜|]*|部分扩散|已充分发酵|辟谣\/官方回应|多源实锤更新)?\s*[｜|·]?\s*/, '')
-      .trim();
-    if (!title) title = headClean;
-
-    let sourceLine: string | undefined;
-    let sourceUrl: string | undefined;
-    let coreFacts: string | undefined;
-    let domesticCheck: string | undefined;
-    let directHitsRaw: string | undefined;
-    let sectorRippleRaw: string | undefined;
+    const sources: string[] = [];
+    const factsLines: string[] = [];
+    const domesticLines: string[] = [];
+    const directLines: string[] = [];
+    const rippleLines: string[] = [];
+    const mappingExtraLines: string[] = [];
     const extraLines: string[] = [];
 
-    for (let i = 1; i < lines.length; i++) {
-      const l = lines[i].trim();
-      if (!l) continue;
-      const bodyLine = l.replace(/^[-*•]\s*/, '');
+    type FieldKey = 'source' | 'facts' | 'domestic' | 'mapping' | 'direct' | 'ripple' | 'extra';
+    let activeField: FieldKey = 'extra';
 
-      if (/^(?:\*\*)?(?:一手来源|来源与时间|Source)/i.test(bodyLine)) {
-        const val = bodyLine.replace(/^(?:\*\*)?(?:一手来源与时间|一手来源|来源与时间|Source\s*&?\s*Time?)(?:\*\*)?[：:]\s*/i, '');
-        sourceLine = val;
-        const urlMatch = val.match(/\]\((https?:\/\/[^)\s]+)\)/) || val.match(/(https?:\/\/[^\s)]+)/);
-        if (urlMatch) sourceUrl = urlMatch[1];
-      } else if (/^(?:\*\*)?(?:核心事实|Core\s*Facts)/i.test(bodyLine)) {
-        coreFacts = bodyLine.replace(/^(?:\*\*)?(?:核心事实|Core\s*Facts)(?:\*\*)?[：:]\s*/i, '');
-      } else if (/^(?:\*\*)?(?:国内信息差|国内发酵|Domestic\s*Wire)/i.test(bodyLine)) {
-        domesticCheck = bodyLine.replace(/^(?:\*\*)?(?:国内信息差\s*\/?\s*发酵度?|国内信息差|国内发酵度?|Domestic\s*Wire\s*Check)(?:\*\*)?[：:]\s*/i, '');
-      } else if (/^(?:\*\*)?(?:核心直击|Direct\s*Hits)/i.test(bodyLine)) {
-        directHitsRaw = bodyLine.replace(/^(?:\*\*)?(?:核心直击(?:（[^）]*）|\([^)]*\))?|Direct\s*Hits(?:\([^)]*\))?)(?:\*\*)?[：:]\s*/i, '');
-      } else if (/^(?:\*\*)?(?:板块扩散|Sector\s*Ripple)/i.test(bodyLine)) {
-        sectorRippleRaw = bodyLine.replace(/^(?:\*\*)?(?:板块扩散(?:（[^）]*）|\([^)]*\))?|Sector\s*Ripple(?:\([^)]*\))?)(?:\*\*)?[：:]\s*/i, '');
-      } else if (/^(?:\*\*)?(?:产业链多空映射|Supply-Chain)/i.test(bodyLine)) {
-        const inlineRest = bodyLine.replace(/^(?:\*\*)?(?:产业链多空映射|Supply-Chain[^：:]*)(?:\*\*)?[：:]\s*/i, '');
-        if (inlineRest) extraLines.push(inlineRest);
+    for (let i = 1; i < lines.length; i++) {
+      const rawLine = lines[i];
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+
+      const indent = rawLine.match(/^(\s*)/)?.[1].length ?? 0;
+      const bodyLine = trimmed.replace(/^[-*•]\s*/, '');
+
+      // Top-level / section field headers inside a P0 card
+      if (/^(?:\*\*)?(?:一手来源与时间|一手来源|来源与时间|Source(?:\s*&?\s*Time)?)(?:\*\*)?[：:]/i.test(bodyLine)) {
+        activeField = 'source';
+        const val = bodyLine
+          .replace(/^(?:\*\*)?(?:一手来源与时间|一手来源|来源与时间|Source(?:\s*&?\s*Time)?)(?:\*\*)?[：:]\s*/i, '')
+          .trim();
+        if (val) sources.push(cleanSourceBullet(val));
+        continue;
+      }
+
+      if (/^(?:\*\*)?(?:核心事实|Core\s*Facts)(?:\*\*)?[：:]/i.test(bodyLine)) {
+        activeField = 'facts';
+        const val = bodyLine.replace(/^(?:\*\*)?(?:核心事实|Core\s*Facts)(?:\*\*)?[：:]\s*/i, '').trim();
+        if (val) factsLines.push(val);
+        continue;
+      }
+
+      if (/^(?:\*\*)?(?:国内信息差(?:\s*\/?\s*发酵度?)?|国内发酵度?|Domestic\s*Wire(?:\s*Check)?)(?:\*\*)?[：:]/i.test(bodyLine)) {
+        activeField = 'domestic';
+        const val = bodyLine
+          .replace(/^(?:\*\*)?(?:国内信息差(?:\s*\/?\s*发酵度?)?|国内发酵度?|Domestic\s*Wire(?:\s*Check)?)(?:\*\*)?[：:]\s*/i, '')
+          .trim();
+        if (val) domesticLines.push(val);
+        continue;
+      }
+
+      if (/^(?:\*\*)?(?:产业链多空映射|Supply-Chain[^：:]*)(?:\*\*)?[：:]/i.test(bodyLine)) {
+        activeField = 'mapping';
+        const val = bodyLine
+          .replace(/^(?:\*\*)?(?:产业链多空映射|Supply-Chain[^：:]*)(?:\*\*)?[：:]\s*/i, '')
+          .trim();
+        if (val) mappingExtraLines.push(val);
+        continue;
+      }
+
+      if (/^(?:\*\*)?(?:核心直击(?:（[^）]*）|\([^)]*\))?|Direct\s*Hits(?:\([^)]*\))?)(?:\*\*)?[：:]/i.test(bodyLine)) {
+        activeField = 'direct';
+        const val = bodyLine
+          .replace(/^(?:\*\*)?(?:核心直击(?:（[^）]*）|\([^)]*\))?|Direct\s*Hits(?:\([^)]*\))?)(?:\*\*)?[：:]\s*/i, '')
+          .trim();
+        if (val) directLines.push(val);
+        continue;
+      }
+
+      if (/^(?:\*\*)?(?:板块扩散(?:（[^）]*）|\([^)]*\))?|Sector\s*Ripple(?:\([^)]*\))?)(?:\*\*)?[：:]/i.test(bodyLine)) {
+        activeField = 'ripple';
+        const val = bodyLine
+          .replace(/^(?:\*\*)?(?:板块扩散(?:（[^）]*）|\([^)]*\))?|Sector\s*Ripple(?:\([^)]*\))?)(?:\*\*)?[：:]\s*/i, '')
+          .trim();
+        if (val) rippleLines.push(val);
+        continue;
+      }
+
+      // Indented sub-bullets / continuation lines belong to activeField
+      if (activeField === 'source' && (indent >= 2 || /^[-*•]/.test(trimmed))) {
+        sources.push(cleanSourceBullet(trimmed));
+      } else if (activeField === 'facts') {
+        factsLines.push(trimmed);
+      } else if (activeField === 'domestic') {
+        domesticLines.push(trimmed);
+      } else if (activeField === 'direct') {
+        directLines.push(trimmed);
+      } else if (activeField === 'ripple') {
+        rippleLines.push(trimmed);
+      } else if (activeField === 'mapping') {
+        mappingExtraLines.push(trimmed);
       } else {
-        extraLines.push(l);
+        extraLines.push(trimmed);
       }
     }
 
-    const directEntities = directHitsRaw ? extractEntitiesFromMapping(directHitsRaw) : [];
-    const rippleEntities = sectorRippleRaw ? extractEntitiesFromMapping(sectorRippleRaw) : [];
+    const coreFacts = factsLines.length > 0 ? factsLines.join('\n') : undefined;
+    const domesticCheck = domesticLines.length > 0 ? domesticLines.join('\n') : undefined;
+    const directHitsRaw = directLines.length > 0 ? directLines.join('\n') : undefined;
+    const sectorRippleRaw = rippleLines.length > 0 ? rippleLines.join('\n') : undefined;
+
+    if (gap.level === 'unknown' && domesticCheck) {
+      gap = detectGapLevel(domesticCheck);
+    }
+
+    const combinedMappingText = [directHitsRaw, sectorRippleRaw, ...mappingExtraLines]
+      .filter(Boolean)
+      .join('\n');
+    const entities = extractEntitiesFromMapping(combinedMappingText);
+
+    const bodyMarkdown = lines.slice(1).join('\n').trim();
 
     items.push({
       id: `${idPrefix}-p0-${idx}`,
-      title,
+      title: cleanTitle,
       gapLevel: gap.level,
       gapLabel: gap.label,
       segments: segs.segments,
       segmentLabels: segs.labels,
       isReversal: rev.isReversal,
       reversalTag: rev.tag,
-      sourceLine,
-      sourceUrl,
+      sources,
       coreFacts,
       domesticCheck,
       directHitsRaw,
       sectorRippleRaw,
-      directEntities,
-      rippleEntities,
+      mappingExtraLines,
+      entities,
       extraLines,
+      bodyMarkdown,
       rawMarkdown,
     });
   });
 
-  return items;
+  const introMarkdown = introLines.join('\n').trim() || undefined;
+  return { introMarkdown, items };
 }
 
 function parseP1Block(blockLines: string[], idPrefix: string): P1Item[] {
@@ -321,33 +475,47 @@ function parseP1Block(blockLines: string[], idPrefix: string): P1Item[] {
   let activeSegment: AiSegment = 'general';
   let activeSegLabel = 'AI综合';
 
-  for (let i = 0; i < blockLines.length; i++) {
-    const raw = blockLines[i].trim();
-    if (!raw) continue;
+  for (const rawLine of blockLines) {
+    const raw = rawLine.trim();
+    if (!raw || /^-{3,}\s*$/.test(raw)) continue;
 
-    // Check if this line is a sub-category header like "**上游算力**" or "#### 上游算力"
-    const isSubHeading =
-      /^####\s+/.test(raw) ||
-      (/^\*\*[^*]{2,14}\*\*[：:]?$/.test(raw) && !/^[-*]/.test(raw));
-    if (isSubHeading) {
-      const seg = detectSegments(raw);
+    // Standalone category heading like "- **【上游算力、代工与存储】**" or "#### 上游算力"
+    const catOnlyMatch = raw.match(/^(?:[-*•]\s+|####\s+)?\*\*【([^】]+)】\*\*[：:]?\s*$/) ||
+      raw.match(/^####\s+(.+)$/) ||
+      raw.match(/^\*\*([^*]{2,16})\*\*[：:]?\s*$/);
+    if (catOnlyMatch) {
+      const seg = detectSegments(catOnlyMatch[1]);
       activeSegment = seg.segments[0];
       activeSegLabel = seg.labels[0];
+      continue;
+    }
+
+    // Inline category + content on same line: "- **【下游端侧芯片】** `12:44` · ..."
+    const inlineCatMatch = raw.match(/^[-*•]\s+\*\*【([^】]+)】\*\*[：:]?\s*(.+)$/);
+    if (inlineCatMatch) {
+      const seg = detectSegments(inlineCatMatch[1]);
+      items.push({
+        id: `${idPrefix}-p1-${items.length}`,
+        segment: seg.segments[0],
+        segmentLabel: seg.labels[0],
+        text: inlineCatMatch[2].trim(),
+        entities: extractEntitiesFromMapping(inlineCatMatch[2], 'neutral').slice(0, 6),
+      });
       continue;
     }
 
     if (/^[-*•]\s+/.test(raw) || /^\d+\.\s+/.test(raw)) {
       const content = raw.replace(/^(?:[-*•]\s+|\d+\.\s+)/, '').trim();
       if (!content) continue;
-      const explicitSeg = detectSegments(content);
-      const seg = explicitSeg.segments[0] !== 'general' ? explicitSeg.segments[0] : activeSegment;
-      const label = explicitSeg.segments[0] !== 'general' ? explicitSeg.labels[0] : activeSegLabel;
+      // Preserve active category heading when inside nested group; only override if still general
+      const seg = activeSegment !== 'general' ? activeSegment : detectSegments(content).segments[0];
+      const label = activeSegment !== 'general' ? activeSegLabel : detectSegments(content).labels[0];
       items.push({
         id: `${idPrefix}-p1-${items.length}`,
         segment: seg,
         segmentLabel: label,
         text: content,
-        entities: extractEntitiesFromMapping(content, 'neutral'),
+        entities: extractEntitiesFromMapping(content, 'neutral').slice(0, 6),
       });
     }
   }
@@ -368,6 +536,8 @@ function parseSessionBody(
 
   const banners: BannerBlock[] = [];
   const marketPulseGroups: MarketPulseGroup[] = [];
+  const marketPulseNotes: string[] = [];
+  let p0IntroMarkdown: string | undefined;
   let p0Items: P0Item[] = [];
   let p0EmptyNote: string | undefined;
   let p1Items: P1Item[] = [];
@@ -386,14 +556,13 @@ function parseSessionBody(
   let current: RawSection = { kind: 'intro', lines: [] };
 
   const flush = () => {
-    if (current.headingLine || current.lines.some((l) => l.trim().length > 0)) {
+    if (current.headingLine || current.lines.some((l) => l.trim().length > 0 && !/^-{3,}\s*$/.test(l.trim()))) {
       sections.push(current);
     }
   };
 
   for (const line of bodyLines) {
     const trimmed = line.trim();
-    // Detect level-3 headings or bold top-level section markers
     const isH3 = /^###\s+/.test(trimmed);
     const isBoldHeader = /^\*\*(?:🔥|📌|🔗|📊|📈|🧭)[^*]+\*\*[：:]?$/.test(trimmed);
 
@@ -421,10 +590,7 @@ function parseSessionBody(
       const unclaimed: string[] = [];
       for (const line of sec.lines) {
         const t = line.trim();
-        if (!t) {
-          unclaimed.push(line);
-          continue;
-        }
+        if (!t || /^-{3,}\s*$/.test(t)) continue;
         if (/^>?\s*ℹ️/.test(t) || /检测到休市期间未运行/.test(t)) {
           banners.push({
             kind: 'auto_expand',
@@ -435,7 +601,7 @@ function parseSessionBody(
           banners.push({
             kind: 'verdict',
             title: '13:00 开盘前结论',
-            bodyMarkdown: t.replace(/^>\s*/, ''),
+            bodyMarkdown: t.replace(/^>\s*/, '').replace(/^⚡\s*/, ''),
           });
         } else if (/^[-*]?\s*\*\*?(?:上游算力|中游云与模型|下游应用|港股与中概|中概)/.test(t) && /[+-]?\d+\.\d+%|休市/.test(t)) {
           const parsed = parseMarketPulseLine(t);
@@ -452,7 +618,7 @@ function parseSessionBody(
         fallbackBlocks.push({ id: `${sessionId}-fb-${fallbackBlocks.length}`, markdown: leftover });
       }
     } else if (sec.kind === 'overview') {
-      const md = sec.lines.join('\n').trim();
+      const md = sec.lines.filter((l) => !/^-{3,}\s*$/.test(l.trim())).join('\n').trim();
       if (md) {
         banners.push({
           kind: 'overview',
@@ -461,33 +627,33 @@ function parseSessionBody(
         });
       }
     } else if (sec.kind === 'pulse') {
-      const unclaimed: string[] = [];
       for (const line of sec.lines) {
         const t = line.trim();
-        if (!t) continue;
+        if (!t || /^-{3,}\s*$/.test(t)) continue;
+        if (t.startsWith('>')) {
+          marketPulseNotes.push(t.replace(/^>\s*/, ''));
+          continue;
+        }
         const parsed = parseMarketPulseLine(t);
         if (parsed) marketPulseGroups.push(parsed);
-        else unclaimed.push(line);
-      }
-      if (unclaimed.length > 0) {
-        fallbackBlocks.push({
-          id: `${sessionId}-fb-${fallbackBlocks.length}`,
-          markdown: `${sec.headingLine || ''}\n${unclaimed.join('\n')}`.trim(),
-        });
+        else marketPulseNotes.push(t);
       }
     } else if (sec.kind === 'p0') {
-      const nonEmpty = sec.lines.filter((l) => l.trim().length > 0);
+      const nonEmpty = sec.lines.filter((l) => l.trim().length > 0 && !/^-{3,}\s*$/.test(l.trim()));
       const joined = nonEmpty.join(' ');
       if (nonEmpty.length <= 2 && /无\s*P0|风平浪静|暂无新增突发/.test(joined)) {
         p0EmptyNote = cleanInlineMd(joined);
       } else {
-        const parsed = parseP0Block(sec.lines, sessionId);
-        if (parsed.length > 0) {
-          p0Items = p0Items.concat(parsed);
-        } else if (nonEmpty.length > 0) {
+        const { introMarkdown, items } = parseP0Block(sec.lines, sessionId);
+        if (introMarkdown) {
+          p0IntroMarkdown = p0IntroMarkdown ? `${p0IntroMarkdown}\n\n${introMarkdown}` : introMarkdown;
+        }
+        if (items.length > 0) {
+          p0Items = p0Items.concat(items);
+        } else if (!introMarkdown && nonEmpty.length > 0) {
           fallbackBlocks.push({
             id: `${sessionId}-fb-${fallbackBlocks.length}`,
-            markdown: `${sec.headingLine || ''}\n${sec.lines.join('\n')}`.trim(),
+            markdown: `${sec.headingLine || ''}\n${nonEmpty.join('\n')}`.trim(),
           });
         }
       }
@@ -496,7 +662,7 @@ function parseSessionBody(
       if (parsed.length > 0) {
         p1Items = p1Items.concat(parsed);
       } else {
-        const md = sec.lines.join('\n').trim();
+        const md = sec.lines.filter((l) => !/^-{3,}\s*$/.test(l.trim())).join('\n').trim();
         if (md) {
           fallbackBlocks.push({
             id: `${sessionId}-fb-${fallbackBlocks.length}`,
@@ -505,15 +671,17 @@ function parseSessionBody(
         }
       }
     } else if (sec.kind === 'thread') {
-      const md = sec.lines.join('\n').trim();
+      const md = sec.lines.filter((l) => !/^-{3,}\s*$/.test(l.trim())).join('\n').trim();
       if (md) threadMarkdown = md;
     } else if (sec.kind === 'telemetry') {
       for (const l of sec.lines) {
         const t = l.trim();
-        if (t) telemetryLines.push(t);
+        if (t && !/^-{3,}\s*$/.test(t)) telemetryLines.push(t);
       }
     } else {
-      const md = `${sec.headingLine ? sec.headingLine + '\n' : ''}${sec.lines.join('\n')}`.trim();
+      const md = `${sec.headingLine ? sec.headingLine + '\n' : ''}${sec.lines
+        .filter((l) => !/^-{3,}\s*$/.test(l.trim()))
+        .join('\n')}`.trim();
       if (md) {
         fallbackBlocks.push({ id: `${sessionId}-fb-${fallbackBlocks.length}`, markdown: md });
       }
@@ -529,6 +697,8 @@ function parseSessionBody(
     heading,
     banners,
     marketPulseGroups,
+    marketPulseNotes,
+    p0IntroMarkdown,
     p0Items,
     p0EmptyNote,
     p1Items,
@@ -543,7 +713,6 @@ export function parseDailyReport(date: string, rawMarkdown: string, updatedAtMs:
   const normalized = rawMarkdown.replace(/\r\n/g, '\n');
   const lines = normalized.split('\n');
 
-  // Split by level-2 session headers like `## 【午盘休市】11:45 简报` or tolerant `## 盘前 ...`
   const sessionChunks: Array<{ heading: string; lines: string[]; raw: string }> = [];
   let curHeading = '';
   let curLines: string[] = [];
@@ -557,7 +726,7 @@ export function parseDailyReport(date: string, rawMarkdown: string, updatedAtMs:
 
   for (const line of lines) {
     if (isSessionHeader(line)) {
-      if (curHeading || curLines.some((l) => l.trim())) {
+      if (curHeading || curLines.some((l) => l.trim() && !/^-{3,}\s*$/.test(l.trim()))) {
         sessionChunks.push({
           heading: curHeading || `${date} 简报`,
           lines: curLines,
@@ -572,7 +741,7 @@ export function parseDailyReport(date: string, rawMarkdown: string, updatedAtMs:
       curRawLines.push(line);
     }
   }
-  if (curHeading || curLines.some((l) => l.trim())) {
+  if (curHeading || curLines.some((l) => l.trim() && !/^-{3,}\s*$/.test(l.trim()))) {
     sessionChunks.push({
       heading: curHeading || `${date} 简报`,
       lines: curLines,
@@ -649,12 +818,12 @@ export function searchReports(
           time: sess.time,
           kind: 'p0',
           title: p0.title,
-          snippet: p0.coreFacts || cleanInlineMd(p0.rawMarkdown).slice(0, 180),
+          snippet: p0.coreFacts ? cleanInlineMd(p0.coreFacts).slice(0, 220) : cleanInlineMd(p0.bodyMarkdown).slice(0, 200),
           gapLevel: p0.gapLevel,
           gapLabel: p0.gapLabel,
           segments: p0.segments,
           isReversal: p0.isReversal,
-          entities: [...p0.directEntities, ...p0.rippleEntities].slice(0, 8),
+          entities: p0.entities.slice(0, 8),
         });
       }
 
@@ -683,7 +852,6 @@ export function searchReports(
         }
       }
 
-      // Fallback match against thread/banners/unparsed markdown when keyword matches
       if (q && !matchedInsideSession && !segFilter && !gapFilter && !onlyRev) {
         if (sess.rawMarkdown.toLowerCase().includes(q)) {
           const idx = sess.rawMarkdown.toLowerCase().indexOf(q);

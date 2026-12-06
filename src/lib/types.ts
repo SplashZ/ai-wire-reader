@@ -15,6 +15,7 @@ export interface EntityChip {
 export interface MarketTicker {
   label: string;
   symbol?: string;
+  price?: string;
   changePct: string;
   changeNum: number | null;
   detail?: string;
@@ -42,15 +43,15 @@ export interface P0Item {
   segmentLabels: string[];
   isReversal: boolean;
   reversalTag?: string;
-  sourceLine?: string;
-  sourceUrl?: string;
+  sources: string[];
   coreFacts?: string;
   domesticCheck?: string;
   directHitsRaw?: string;
   sectorRippleRaw?: string;
-  directEntities: EntityChip[];
-  rippleEntities: EntityChip[];
+  mappingExtraLines: string[];
+  entities: EntityChip[];
   extraLines: string[];
+  bodyMarkdown: string;
   rawMarkdown: string;
 }
 
@@ -76,6 +77,8 @@ export interface BriefingSession {
   heading: string;
   banners: BannerBlock[];
   marketPulseGroups: MarketPulseGroup[];
+  marketPulseNotes: string[];
+  p0IntroMarkdown?: string;
   p0Items: P0Item[];
   p0EmptyNote?: string;
   p1Items: P1Item[];
