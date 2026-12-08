@@ -1,61 +1,114 @@
 import React from 'react';
-import { AlertTriangle, Layers, Sparkles, Tag } from 'lucide-react';
+import { AlertTriangle, Clock, Layers, Sparkles, Tag } from 'lucide-react';
 import type { P0Item } from '../lib/types.ts';
 import { entitySentimentClass, GAP_META, SEGMENT_META } from './badges.ts';
 import { MarkdownView } from './MarkdownView.tsx';
 
 interface P0CardProps {
   item: P0Item;
+  index?: number;
+  anchorId?: string;
+  highlighted?: boolean;
   colorScheme: 'cn' | 'us';
   onEntityClick: (query: string) => void;
 }
 
-export const P0Card: React.FC<P0CardProps> = React.memo(({ item, colorScheme, onEntityClick }) => {
-  const gapMeta = GAP_META[item.gapLevel];
-  const borderAccent = item.isReversal
-    ? 'border-l-cyan-500 dark:border-l-cyan-400'
-    : gapMeta.borderAccent;
+export const P0Card: React.FC<P0CardProps> = React.memo(
+  ({ item, index, anchorId, highlighted, colorScheme, onEntityClick }) => {
+    const gapMeta = GAP_META[item.gapLevel];
+    const borderAccent = item.isReversal
+      ? 'border-l-cyan-500 dark:border-l-cyan-400'
+      : gapMeta.borderAccent;
 
-  const hasMapping = Boolean(
-    item.directHitsRaw || item.sectorRippleRaw || item.mappingExtraLines.length > 0,
-  );
-  const hasStructuredFields = Boolean(
-    item.sources.length > 0 || item.coreFacts || item.domesticCheck || hasMapping,
-  );
+    const hasMapping = Boolean(
+      item.directHitsRaw || item.sectorRippleRaw || item.mappingExtraLines.length > 0,
+    );
+    const hasStructuredFields = Boolean(
+      item.sources.length > 0 || item.coreFacts || item.domesticCheck || hasMapping,
+    );
 
-  return (
-    <article
-      className={`rounded-xl border border-slate-200/90 dark:border-slate-800/90 border-l-4 ${borderAccent} bg-white dark:bg-[#0d1526] p-4 sm:p-5 shadow-xs ${gapMeta.cardOpacity}`}
-    >
-      {/* Top badges */}
-      <div className="flex flex-wrap items-center gap-1.5 mb-2">
-        {item.isReversal && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-cyan-500/15 text-cyan-700 dark:text-cyan-200 border border-cyan-500/40">
-            <AlertTriangle className="w-3 h-3" />
-            {item.reversalTag || '辟谣 / 反转'}
-          </span>
-        )}
-        {item.gapLevel !== 'unknown' && (
-          <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${gapMeta.badgeClass}`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${gapMeta.dotClass}`} />
-            {item.gapLabel || gapMeta.label}
-          </span>
-        )}
-        {item.segments.map((seg) => (
-          <span
-            key={seg}
-            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${SEGMENT_META[seg].badgeClass}`}
-          >
-            {SEGMENT_META[seg].label}
-          </span>
-        ))}
-      </div>
+    return (
+      <article
+        id={anchorId}
+        data-anchor-id={anchorId}
+        className={`scroll-mt-20 rounded-xl border border-slate-200/90 dark:border-slate-800/90 border-l-4 ${borderAccent} bg-white dark:bg-[#0d1526] p-4 sm:p-5 shadow-xs transition-[box-shadow,border-color] duration-300 ${gapMeta.cardOpacity} ${
+          highlighted
+            ? 'anchor-flash ring-2 ring-cyan-500/75 dark:ring-cyan-400/75 border-cyan-400/60 dark:border-cyan-400/50'
+            : ''
+        }`}
+      >
+        {/* Top badges + crisp timestamp anchor pill */}
+        <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            {item.badges.map((badge, bi) => {
+              if (badge.kind === 'reversal') {
+                return (
+                  <span
+                    key={bi}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-cyan-500/15 text-cyan-700 dark:text-cyan-200 border border-cyan-500/40"
+                  >
+                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                    <span>{badge.text}</span>
+                  </span>
+                );
+              }
+              if (badge.kind === 'gap') {
+                const meta = GAP_META[badge.gapLevel || item.gapLevel];
+                return (
+                  <span
+                    key={bi}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${meta.dotClass}`} />
+                    <span>{badge.text}</span>
+                  </span>
+                );
+              }
+              if (badge.kind === 'segment') {
+                const segMeta = SEGMENT_META[badge.segment || 'general'];
+                return (
+                  <span
+                    key={bi}
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${segMeta.badgeClass}`}
+                  >
+                    {badge.text}
+                  </span>
+                );
+              }
+              return (
+                <span
+                  key={bi}
+                  className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300"
+                >
+                  {badge.text}
+                </span>
+              );
+            })}
+          </div>
 
-      {/* Title (rendered strictly once) */}
+          {(item.primaryTime || typeof index === 'number') && (
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-900/80 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+              {typeof index === 'number' && (
+                <span className="font-bold text-slate-400 dark:text-slate-500">
+                  #{index + 1}
+                </span>
+              )}
+              {item.primaryTime && (
+                <span className="inline-flex items-center gap-1 text-sky-700 dark:text-cyan-300 font-semibold">
+                  <Clock className="w-3 h-3 opacity-80" />
+                  {item.primaryTime}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+      {/* Title (rendered strictly once, preserving inline code/links) */}
       <h4 className="text-[15.5px] sm:text-base font-bold leading-snug text-slate-900 dark:text-slate-50 mb-2.5">
-        {item.title}
+        <MarkdownView
+          content={item.titleMarkdown || item.title}
+          className="!text-[15.5px] sm:!text-base !leading-snug [&>p]:!my-0 [&>p]:!font-bold [&>p]:!text-slate-900 dark:[&>p]:!text-slate-50"
+        />
       </h4>
 
       {/* Multi-source lines (lossless inline markdown preserves all links) */}
@@ -122,7 +175,7 @@ export const P0Card: React.FC<P0CardProps> = React.memo(({ item, colorScheme, on
               {item.directHitsRaw && (
                 <div>
                   <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-0.5">
-                    核心直击（原文点名）
+                    {item.directHitsLabel || '核心直击（原文点名）'}
                   </div>
                   <MarkdownView
                     content={item.directHitsRaw}
@@ -134,7 +187,7 @@ export const P0Card: React.FC<P0CardProps> = React.memo(({ item, colorScheme, on
               {item.sectorRippleRaw && (
                 <div className={item.directHitsRaw ? 'pt-2 border-t border-sky-200/60 dark:border-slate-800/90' : ''}>
                   <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-0.5">
-                    板块扩散（上下游联动）
+                    {item.sectorRippleLabel || '板块扩散（上下游联动）'}
                   </div>
                   <MarkdownView
                     content={item.sectorRippleRaw}
@@ -195,8 +248,10 @@ export const P0Card: React.FC<P0CardProps> = React.memo(({ item, colorScheme, on
 P0Card.displayName = 'P0Card';
 
 export const EmptyP0Banner: React.FC<{ note: string }> = ({ note }) => (
-  <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/50 px-4 py-3.5 flex items-center gap-2.5 text-sm text-slate-600 dark:text-slate-400">
-    <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
-    <span>{note}</span>
+  <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/50 px-4 py-3.5 flex items-start gap-2.5 text-sm text-slate-600 dark:text-slate-400">
+    <Sparkles className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+    <div className="flex-1">
+      <MarkdownView content={note} className="!text-sm [&>p]:!my-0" />
+    </div>
   </div>
 );

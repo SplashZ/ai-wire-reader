@@ -3,8 +3,12 @@ import {
   AlertTriangle,
   ArrowUpDown,
   BellRing,
+  Clock,
+  FileCode2,
   FolderOpen,
   Keyboard,
+  Layers,
+  LayoutGrid,
   Menu,
   Moon,
   Search,
@@ -25,9 +29,11 @@ import type {
 } from './lib/types.ts';
 import { MODE_META } from './components/badges.ts';
 import { DirPickerModal, DirPickerPanel } from './components/DirPicker.tsx';
+import { MarkdownView } from './components/MarkdownView.tsx';
 import { SearchTimeline } from './components/SearchTimeline.tsx';
 import { SessionView } from './components/SessionView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
+import { TimelineRail } from './components/TimelineRail.tsx';
 
 interface UrlState {
   date: string | null;
@@ -57,7 +63,7 @@ function readUrlState(): UrlState {
 function writeUrlState(state: UrlState, push = false): void {
   const sp = new URLSearchParams();
   if (state.date) sp.set('date', state.date);
-  if (state.session) sp.set('session', state.session);
+  if (state.session && state.session !== '__all__') sp.set('session', state.session);
   if (state.q.trim()) sp.set('q', state.q.trim());
   if (state.mode !== 'all') sp.set('mode', state.mode);
   if (state.seg !== 'all') sp.set('seg', state.seg);
@@ -112,6 +118,15 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [dirModalOpen, setDirModalOpen] = useState<boolean>(false);
+  const [timelineOpen, setTimelineOpen] = useState<boolean>(() => {
+    const saved = localStorage.getItem('ai-wire-timeline');
+    return saved ? saved === '1' : true;
+  });
+  const [mobileTimelineOpen, setMobileTimelineOpen] = useState<boolean>(false);
+  const [activeAnchorId, setActiveAnchorId] = useState<string | null>(null);
+  const [highlightedAnchorId, setHighlightedAnchorId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const scrollSpyLockUntilRef = useRef<number>(0);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const selectedDateRef = useRef<string | null>(selectedDate);
@@ -134,6 +149,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('ai-wire-color-scheme', colorScheme);
   }, [colorScheme]);
+
+  useEffect(() => {
+    localStorage.setItem('ai-wire-timeline', timelineOpen ? '1' : '0');
+  }, [timelineOpen]);
 
   // 150ms debounce on search input
   useEffect(() => {
@@ -222,10 +241,18 @@ export default function App() {
       setSelectedSessionId(null);
       return;
     }
+    if (selectedSessionId === '__all__' && activeReport.parsedSessions.length > 1) {
+      return;
+    }
     const exists = activeReport.parsedSessions.some((s) => s.id === selectedSessionId);
     if (!exists) {
-      const latest = activeReport.parsedSessions[activeReport.parsedSessions.length - 1];
-      setSelectedSessionId(latest.id);
+      // Default to full-day all-sessions view when a daily file contains multiple sessions
+      // so the complete Markdown report is immediately visible without hiding earlier sessions.
+      if (activeReport.parsedSessions.length > 1) {
+        setSelectedSessionId('__all__');
+      } else {
+        setSelectedSessionId(activeReport.parsedSessions[0].id);
+      }
     }
   }, [activeReport, selectedSessionId]);
 
@@ -395,6 +422,10 @@ export default function App() {
       }
 
       if (e.key === 'Escape') {
+        if (mobileTimelineOpen) {
+          setMobileTimelineOpen(false);
+          return;
+        }
         if (dirModalOpen) {
           setDirModalOpen(false);
           return;
@@ -425,6 +456,11 @@ export default function App() {
         return;
       }
 
+      if (e.key.toLowerCase() === 't') {
+        setTimelineOpen((v) => !v);
+        return;
+      }
+
       if (!isSearchActive && reports.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         e.preventDefault();
         const idx = reports.findIndex((r) => r.date === selectedDate);
@@ -438,7 +474,12 @@ export default function App() {
         return;
       }
 
-      if (!isSearchActive && activeReport && ['1', '2', '3', '4'].includes(e.key)) {
+      if (!isSearchActive && activeReport && e.key === '0' && activeReport.parsedSessions.length > 1) {
+        setSelectedSessionId('__all__');
+        return;
+      }
+
+      if (!isSearchActive && activeReport && /^[1-9]$/.test(e.key)) {
         const sIdx = Number(e.key) - 1;
         const targetSess = activeReport.parsedSessions[sIdx];
         if (targetSess) setSelectedSessionId(targetSess.id);
@@ -446,15 +487,149 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSearchActive, queryInput, clearFilters, reports, selectedDate, activeReport, showShortcuts, dirModalOpen]);
+  }, [
+    isSearchActive,
+    queryInput,
+    clearFilters,
+    reports,
+    selectedDate,
+    activeReport,
+    showShortcuts,
+    dirModalOpen,
+    mobileTimelineOpen,
+  ]);
+
+  const isAllSessionsView = Boolean(
+    activeReport &&
+      activeReport.parsedSessions.length > 1 &&
+      selectedSessionId === '__all__',
+  );
 
   const activeSession = useMemo(() => {
     if (!activeReport || activeReport.parsedSessions.length === 0) return null;
+    if (selectedSessionId === '__all__') return null;
     return (
       activeReport.parsedSessions.find((s) => s.id === selectedSessionId) ||
       activeReport.parsedSessions[activeReport.parsedSessions.length - 1]
     );
   }, [activeReport, selectedSessionId]);
+
+  const visibleSessions = useMemo(() => {
+    if (!activeReport || isSearchActive) return [];
+    if (isAllSessionsView) return activeReport.parsedSessions;
+    return activeSession ? [activeSession] : [];
+  }, [activeReport, isSearchActive, isAllSessionsView, activeSession]);
+
+  // Deterministic monotonic Scroll-Spy for Timeline Rail (zero bounce / jitter)
+  useEffect(() => {
+    if (visibleSessions.length === 0 || viewMode !== 'card' || detailLoading) {
+      setActiveAnchorId(null);
+      return;
+    }
+
+    const ACTIVATION_OFFSET_PX = 124; // sticky header (56px) + comfortable reading line
+    let rafId: number | null = null;
+
+    const computeActiveAnchor = () => {
+      rafId = null;
+      if (Date.now() < scrollSpyLockUntilRef.current) return;
+
+      const targets = Array.from(document.querySelectorAll<HTMLElement>('[data-anchor-id]'));
+      if (targets.length === 0) return;
+
+      const docEl = document.documentElement;
+      const atBottom =
+        window.scrollY > 40 &&
+        window.scrollY + window.innerHeight >= docEl.scrollHeight - 24;
+      if (atBottom) {
+        const lastId = targets[targets.length - 1].dataset.anchorId || null;
+        if (lastId) setActiveAnchorId((prev) => (prev === lastId ? prev : lastId));
+        return;
+      }
+
+      if (window.scrollY <= 12) {
+        const firstId = targets[0].dataset.anchorId || null;
+        if (firstId) setActiveAnchorId((prev) => (prev === firstId ? prev : firstId));
+        return;
+      }
+
+      // Pick the LAST anchor in DOM order whose top has crossed the reading line.
+      // Monotonic by construction: scrolling down can never bounce backwards.
+      let chosenId = targets[0].dataset.anchorId || null;
+      for (const el of targets) {
+        const top = el.getBoundingClientRect().top;
+        if (top <= ACTIVATION_OFFSET_PX) {
+          chosenId = el.dataset.anchorId || chosenId;
+        } else {
+          break;
+        }
+      }
+
+      if (chosenId) {
+        setActiveAnchorId((prev) => (prev === chosenId ? prev : chosenId));
+      }
+    };
+
+    const scheduleCompute = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(computeActiveAnchor);
+    };
+
+    // Release click-jump lock immediately if the user manually scrolls via wheel/touch/keys
+    const unlockOnUserScroll = () => {
+      scrollSpyLockUntilRef.current = 0;
+    };
+
+    computeActiveAnchor();
+    window.addEventListener('scroll', scheduleCompute, { passive: true });
+    window.addEventListener('resize', scheduleCompute, { passive: true });
+    window.addEventListener('wheel', unlockOnUserScroll, { passive: true });
+    window.addEventListener('touchstart', unlockOnUserScroll, { passive: true });
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleCompute);
+      window.removeEventListener('resize', scheduleCompute);
+      window.removeEventListener('wheel', unlockOnUserScroll);
+      window.removeEventListener('touchstart', unlockOnUserScroll);
+    };
+  }, [visibleSessions, viewMode, detailLoading]);
+
+  const handleJumpToAnchor = useCallback(
+    (anchorId: string) => {
+      const scrollAndFlash = () => {
+        const el = document.getElementById(anchorId);
+        if (!el) return;
+        // Lock scroll-spy briefly during smooth scroll so it doesn't flicker over intermediate cards
+        scrollSpyLockUntilRef.current = Date.now() + 750;
+        setActiveAnchorId(anchorId);
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setHighlightedAnchorId(anchorId);
+        if (highlightTimerRef.current) {
+          window.clearTimeout(highlightTimerRef.current);
+        }
+        highlightTimerRef.current = window.setTimeout(() => {
+          setHighlightedAnchorId((cur) => (cur === anchorId ? null : cur));
+        }, 1500);
+      };
+
+      if (viewMode === 'markdown') {
+        setViewMode('card');
+        window.requestAnimationFrame(() => {
+          window.setTimeout(scrollAndFlash, 60);
+        });
+      } else {
+        scrollAndFlash();
+      }
+    },
+    [viewMode],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
 
   const canSwitchDir = !meta?.isStaticMode;
 
@@ -556,6 +731,20 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setTimelineOpen((v) => !v)}
+              className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                timelineOpen
+                  ? 'border-cyan-400/50 bg-cyan-500/12 text-cyan-700 dark:text-cyan-300'
+                  : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+              }`}
+              title="切换右侧时间轴速览 (快捷键 T)"
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>时间轴</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowShortcuts((v) => !v)}
               className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer"
               title="快捷键说明"
@@ -584,6 +773,7 @@ export default function App() {
           onSelectDate={(d) => {
             clearFilters();
             setSelectedDate(d);
+            setSelectedSessionId(null);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           sseStatus={sseStatus}
@@ -733,53 +923,158 @@ export default function App() {
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1526] p-8 text-center text-sm text-slate-400">
                 正在加载 {selectedDate} 简报…
               </div>
-            ) : activeReport && activeSession ? (
+            ) : activeReport && (isAllSessionsView || activeSession) ? (
               <div className="space-y-4">
+                {activeReport.preambleMarkdown && (
+                  <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-[#0d1526]/80 px-4 py-3">
+                    <MarkdownView content={activeReport.preambleMarkdown} className="!text-sm [&>h1]:!mt-0" />
+                  </div>
+                )}
                 {activeReport.parsedSessions.length > 1 && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                    {activeReport.parsedSessions.map((sess, idx) => {
-                      const isCur = sess.id === activeSession.id;
-                      const m = MODE_META[sess.mode];
-                      return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSessionId('__all__')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all shrink-0 cursor-pointer ${
+                          isAllSessionsView
+                            ? 'bg-slate-900 text-white border-slate-900 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-400/50 shadow-xs'
+                            : 'bg-white dark:bg-[#0d1526] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                        }`}
+                        title="查看当日完整简报（全部时段，快捷键 0）"
+                      >
+                        <Layers className="w-3.5 h-3.5 opacity-80" />
+                        <span>全部时段</span>
+                        <span className="font-mono text-[10px] opacity-75">
+                          {activeReport.parsedSessions.length}
+                        </span>
+                        {activeReport.totalP0 > 0 && (
+                          <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-rose-500/15 text-rose-500 dark:text-rose-300">
+                            P0·{activeReport.totalP0}
+                          </span>
+                        )}
+                      </button>
+                      {activeReport.parsedSessions.map((sess, idx) => {
+                        const isCur = !isAllSessionsView && activeSession?.id === sess.id;
+                        const m = MODE_META[sess.mode];
+                        return (
+                          <button
+                            key={sess.id}
+                            type="button"
+                            onClick={() => setSelectedSessionId(sess.id)}
+                            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all shrink-0 cursor-pointer ${
+                              isCur
+                                ? 'bg-slate-900 text-white border-slate-900 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-400/50 shadow-xs'
+                                : 'bg-white dark:bg-[#0d1526] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                            }`}
+                          >
+                            <span className="font-mono text-[10px] opacity-60">{idx + 1}</span>
+                            <span>{sess.modeLabel || m.label}</span>
+                            {sess.time && (
+                              <span className="font-mono tabular-nums text-[11px] opacity-75">
+                                {sess.time}
+                              </span>
+                            )}
+                            {sess.p0Items.length > 0 && (
+                              <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-rose-500/15 text-rose-500 dark:text-rose-300">
+                                P0·{sess.p0Items.length}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {isAllSessionsView && (
+                      <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/90 p-0.5 shrink-0">
                         <button
-                          key={sess.id}
                           type="button"
-                          onClick={() => setSelectedSessionId(sess.id)}
-                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all shrink-0 cursor-pointer ${
-                            isCur
-                              ? 'bg-slate-900 text-white border-slate-900 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-400/50 shadow-xs'
-                              : 'bg-white dark:bg-[#0d1526] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                          onClick={() => setViewMode('card')}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                            viewMode === 'card'
+                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                           }`}
+                          title="语义投研卡片视图 (快捷键 M)"
                         >
-                          <span className="font-mono text-[10px] opacity-60">{idx + 1}</span>
-                          <span>{m.label}</span>
-                          {sess.time && (
-                            <span className="font-mono tabular-nums text-[11px] opacity-75">
-                              {sess.time}
-                            </span>
-                          )}
-                          {sess.p0Items.length > 0 && (
-                            <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-rose-500/15 text-rose-500 dark:text-rose-300">
-                              P0·{sess.p0Items.length}
-                            </span>
-                          )}
+                          <LayoutGrid className="w-3.5 h-3.5" />
+                          卡片视图
                         </button>
-                      );
-                    })}
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('markdown')}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                            viewMode === 'markdown'
+                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                          }`}
+                          title="完整当日原味 Markdown (快捷键 M)"
+                        >
+                          <FileCode2 className="w-3.5 h-3.5" />
+                          整日原味 MD
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                <SessionView
-                  session={activeSession}
-                  viewMode={viewMode}
-                  onToggleViewMode={setViewMode}
-                  colorScheme={colorScheme}
-                  onEntityClick={handleEntityClick}
-                />
+                {isAllSessionsView ? (
+                  viewMode === 'markdown' ? (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1526] p-5 sm:p-6 shadow-xs">
+                      <MarkdownView content={activeReport.rawMarkdown} />
+                    </div>
+                  ) : (
+                    <div className="space-y-8">
+                      {activeReport.parsedSessions.map((sess, idx) => (
+                        <div
+                          key={sess.id}
+                          className={
+                            idx > 0
+                              ? 'pt-6 border-t-2 border-dashed border-slate-200/90 dark:border-slate-800/90'
+                              : ''
+                          }
+                        >
+                          <SessionView
+                            session={sess}
+                            viewMode="card"
+                            onToggleViewMode={setViewMode}
+                            showViewToggle={false}
+                            highlightedAnchorId={highlightedAnchorId}
+                            colorScheme={colorScheme}
+                            onEntityClick={handleEntityClick}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : activeSession ? (
+                  <SessionView
+                    session={activeSession}
+                    viewMode={viewMode}
+                    onToggleViewMode={setViewMode}
+                    highlightedAnchorId={highlightedAnchorId}
+                    colorScheme={colorScheme}
+                    onEntityClick={handleEntityClick}
+                  />
+                ) : null}
               </div>
             ) : null}
           </div>
         </main>
+
+        {/* Right Interactive Timestamp Timeline Rail */}
+        {visibleSessions.length > 0 && !detailLoading && (
+          <TimelineRail
+            sessions={visibleSessions}
+            activeAnchorId={activeAnchorId}
+            onJump={handleJumpToAnchor}
+            desktopOpen={timelineOpen}
+            onToggleDesktop={() => setTimelineOpen((v) => !v)}
+            mobileOpen={mobileTimelineOpen}
+            onOpenMobile={() => setMobileTimelineOpen(true)}
+            onCloseMobile={() => setMobileTimelineOpen(false)}
+          />
+        )}
       </div>
 
       {/* Directory Picker Modal */}
@@ -815,7 +1110,9 @@ export default function App() {
               {[
                 ['Ctrl+K 或 /', '聚焦全局搜索 / 查个股时间线'],
                 ['↑ / ↓', '切换上一个 / 下一个日期'],
-                ['1 – 4', '切换当日盘前 / 午盘 / 盘后 / 休市时段'],
+                ['0', '切换当日全部时段联览'],
+                ['1 – 9', '切换当日单个时段简报'],
+                ['T', '显隐右侧时间轴定位栏'],
                 ['M', '切换 语义卡片视图 / 原味 Markdown'],
                 ['Esc', '清空搜索与筛选并返回当前简报'],
               ].map(([k, desc]) => (

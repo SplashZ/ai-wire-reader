@@ -26,6 +26,8 @@ export interface MarketPulseGroup {
   group: string;
   rawLine: string;
   tickers: MarketTicker[];
+  closedNote?: string;
+  extraTexts?: string[];
 }
 
 export interface BannerBlock {
@@ -34,19 +36,31 @@ export interface BannerBlock {
   bodyMarkdown: string;
 }
 
+export interface P0BadgeTag {
+  kind: 'reversal' | 'gap' | 'segment' | 'other';
+  text: string;
+  gapLevel?: GapLevel;
+  segment?: AiSegment;
+}
+
 export interface P0Item {
   id: string;
   title: string;
+  titleMarkdown: string;
+  badges: P0BadgeTag[];
   gapLevel: GapLevel;
   gapLabel: string;
   segments: AiSegment[];
   segmentLabels: string[];
   isReversal: boolean;
   reversalTag?: string;
+  primaryTime?: string;
   sources: string[];
   coreFacts?: string;
   domesticCheck?: string;
+  directHitsLabel?: string;
   directHitsRaw?: string;
+  sectorRippleLabel?: string;
   sectorRippleRaw?: string;
   mappingExtraLines: string[];
   entities: EntityChip[];
@@ -59,6 +73,8 @@ export interface P1Item {
   id: string;
   segment: AiSegment;
   segmentLabel: string;
+  categoryLabel?: string;
+  time?: string;
   text: string;
   entities: EntityChip[];
 }
@@ -76,14 +92,22 @@ export interface BriefingSession {
   time: string;
   heading: string;
   banners: BannerBlock[];
+  marketPulseHeading?: string;
   marketPulseGroups: MarketPulseGroup[];
   marketPulseNotes: string[];
+  p0Heading?: string;
   p0IntroMarkdown?: string;
   p0Items: P0Item[];
   p0EmptyNote?: string;
+  p1Heading?: string;
+  p1IntroMarkdown?: string;
   p1Items: P1Item[];
+  p1NotesMarkdown?: string;
+  threadHeading?: string;
   threadMarkdown?: string;
+  telemetryHeading?: string;
   telemetryLines: string[];
+  telemetryMarkdown?: string;
   fallbackBlocks: FallbackBlock[];
   rawMarkdown: string;
 }
@@ -111,6 +135,7 @@ export interface DailyReportSummary {
 }
 
 export interface DailyReport extends DailyReportSummary {
+  preambleMarkdown?: string;
   rawMarkdown: string;
   parsedSessions: BriefingSession[];
 }

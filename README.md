@@ -31,15 +31,15 @@
 
 ## Screenshots
 
-### 1. Midday Break Multi-Session Briefing
-Instant session tab switching (`1 Pre-market` / `2 Midday Break` / `3 Post-market`), top-line pre-13:00 verdict banner, urgency-weighted P0 cards, and clickable two-tier supply-chain chips (`Direct Hits` + `Sector Ripple`).
+### 1. Midday Break Multi-Session Briefing & Timestamp Rail
+Instant session tab switching (`All Sessions` / `1 Pre-market` / `2 Midday Break` / `3 Post-market`), top-line pre-13:00 verdict banner, lossless P0 catalyst cards with top-right `#index · HH:MM` timestamp pills, clickable supply-chain chips, and the right-side interactive **Timeline Rail** for instant jump-to-message navigation.
 
 <p align="center">
   <img src="docs/assets/preview-midday.png" alt="ai-wire-reader Midday Break Multi-Session Briefing" width="100%" />
 </p>
 
-### 2. Off-Market Holiday & Weekend Preview
-Reopen overview card, US + HK market pulse strip with A-share Red-Up / US Green-Up toggle, and collapsible monthly archive sidebar.
+### 2. Full-Day Off-Market Preview & Live Timeline Rail
+Defaults to full-day **All Sessions** mode (`0`) when a daily report contains multiple briefings (with full-day **Raw Markdown** toggle), featuring the reopen overview card, US + HK market pulse strip with closed-market badges and Red-Up / Green-Up toggle, and a right-side timestamp rail spanning every session.
 
 <p align="center">
   <img src="docs/assets/preview-offmarket.png" alt="ai-wire-reader Off-Market Holiday and Weekend Preview" width="100%" />
@@ -59,9 +59,10 @@ Click any company/ticker chip (or press `Ctrl+K`) to inspect every historical ca
 - **Strict Read-Only & Zero Intrusion**: Never modifies original `.md` files and requires zero changes to the `ai-wire` skill. Starts with an empty directory by default so you choose what to load.
 - **Instant In-App Local Folder Browser**: Click **"Browse Local Folder"** (or paste any path) right from the entrance screen, top bar, or sidebar. Lists drives/subdirectories inside the web app with zero OS dialog hangs, highlights folders containing `YYYY-MM-DD.md` or a `reports/` subfolder, auto-resolves workspace roots, and remembers recent directories locally.
 - **Lossless Progressive Semantic Rendering**:
-  - Automatically splits each daily file into session tabs (`Pre-market`, `Midday Break`, `Post-market`, `Off-market Preview`).
-  - Upgrades top verdict banners, US/HK market pulse strips, **P0 catalyst cards** (weighted by urgency: High Info Gap & Official Reversals pop first, Crowded Holiday Consensus warns in amber, Priced-In items visually recede), compact **P1 watchlists**, mainline timelines, and muted telemetry footers.
+  - Automatically splits each daily file into session tabs (`All Sessions`, `Pre-market`, `Midday Break`, `Post-market`, `Off-market Preview`), defaulting to full-day **All Sessions** view when multiple sessions exist so zero briefings are hidden.
+  - Preserves exact section subtitles, P0 bracket qualifiers, P1 sub-category labels, multi-link source rows, nested lists/tables, and closed-market notes; upgrades top verdict banners, US/HK market pulse strips, **P0 catalyst cards** (with top-right `#index · HH:MM` pills and urgency weighting), compact **P1 watchlists**, mainline timelines, and muted telemetry footers.
   - Any unrecognized freeform paragraph or table falls back seamlessly to `react-markdown + remark-gfm` — **0 dropped text**. Toggle **Card View / Raw Markdown** anytime with `M`.
+- **Interactive Right-Side Timestamp Timeline Rail**: Sticky desktop timeline rail (and floating mobile drawer) listing every session milestone, color-coded P0 timestamp node (showing `HH:MM` for same-day and `MM-DD HH:MM` for overnight items), and `P1` / `Mainline` quick-jump chips. Features monotonic `rAF` scroll-spy (zero bounce), smooth click-to-jump with cyan locate pulse flash, and `T` shortcut toggle.
 - **Cross-Day Search & Clickable Ticker Timelines**: Press `Ctrl+K` (or click any company/ticker chip inside a P0 card or market pulse strip) to view every historical catalyst for that entity across all dates, combined with session, AI-segment (Upstream / Midstream / Downstream), info-gap, and reversal filters. Full URL query sync supports browser Back/Forward navigation.
 - **Incremental Indexing & Live SSE Hot-Refresh**: Backend caches parsed files by `(mtimeMs, size)` so only changed files are re-parsed on save. Includes 300ms trailing debounce for Windows `fs.watch`, 25s SSE heartbeats, and non-intrusive update banners when `ai-wire` writes a new briefing.
 - **Built for Trading Desks & Mobile LAN**: Dark/Light theme toggle, **Red-Up / Green-Up** market color convention toggle (with explicit `+`/`-` signs, arrows, and `tabular-nums`), responsive mobile drawer, `npm run dev:lan` for phone browsing over Wi-Fi, and `npm run build:static` for zero-backend static hosting.
@@ -110,7 +111,9 @@ You can also pre-configure `REPORTS_DIR` or `PORT` via `.env` (see [.env.example
 | :--- | :--- |
 | `Ctrl+K` or `/` | Focus global search / ticker catalyst lookup |
 | `↑` / `↓` | Step to previous / next report date |
-| `1` – `4` | Switch session tabs within the selected date |
+| `0` | Switch to full-day All Sessions view |
+| `1` – `9` | Switch to an individual session tab within the selected date |
+| `T` | Toggle the right-side Timestamp Timeline Rail |
 | `M` | Toggle Semantic Card View / Raw Markdown View |
 | `Esc` | Clear active search & filters or close modal |
 
@@ -139,6 +142,7 @@ ai-wire-reader/
 │   ├── components/
 │   │   ├── DirPicker.tsx     # In-app local folder browser, path input & recent directories
 │   │   ├── Sidebar.tsx       # Collapsible-by-month archive navigator & mobile drawer
+│   │   ├── TimelineRail.tsx  # Sticky right-side timestamp rail with monotonic scroll-spy & jump
 │   │   ├── SessionView.tsx   # Session header, banners, P0/P1 layout & Card/MD view switch
 │   │   ├── P0Card.tsx        # Urgency-weighted P0 card with clickable supply-chain chips
 │   │   ├── MarketPulseStrip.tsx  # Red-up/Green-up US & HK market pulse bar
